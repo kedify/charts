@@ -61,8 +61,12 @@ and ignores `workload_app`.
 Export `gpu_gfx_activity`
 (percent), `gpu_used_vram` and `gpu_total_vram` (MiB) with the default metric
 names. Attribution requires a matching `amd.com/gpu` allocation, pod UID,
-container, physical UUID and whole-device partition labels. Partial readings
-hold guidance. [AMD exporter v1.5.1 configuration](https://github.com/ROCm/device-metrics-exporter/blob/v1.5.1/docs/configuration/configmap.md)
+container, physical UUID and whole-device partition labels. AMD GPU-hours require
+complete activity and used/total VRAM observations for every allocated whole
+device on every current worker. Missing capacity or a partitioned device holds
+guidance and leaves GPU-hours unknown. The Agent accepts AMD measurements from
+its configured direct exporter Service. KEDR can read trusted normalized rows
+from its configured Prometheus source. [AMD exporter v1.5.1 configuration](https://github.com/ROCm/device-metrics-exporter/blob/v1.5.1/docs/configuration/configmap.md)
 
 Enable Kedify Kubernetes resource telemetry for the workload namespaces being
 monitored. For chart-managed configuration, set
