@@ -48,12 +48,15 @@ an existing or chart-installed NVIDIA exporter. Configure distinct endpoints.
 The optional discovery Role grants read access in each exporter's namespace.
 Set `POD_UUID` and `GPU_UUID` in `GPUConfig.Labels`. In exporter v1.5.1,
 configure a nonempty `GPUConfig.ExtraPodLabels` map to start its Kubernetes
-pod watcher. For example, map `workload_app` to `app.kubernetes.io/name` and grant
-the exporter service account `list` and `watch` on pods in its watch scope.
-The application label may be absent from a pod. Confirm the exporter emits
-a populated `pod_uuid`. Kedify uses the UID and
-container for attribution and ignores the additional application label.
-[AMD v1.5.1 pod watcher](https://github.com/ROCm/device-metrics-exporter/blob/v1.5.1/pkg/exporter/exporter.go#L343-L362)
+pod watcher. For example, map `workload_app` to `app.kubernetes.io/name`.
+Grant the **AMD exporter service account** `list` and `watch` on pods across
+all namespaces. Its informer filters requests by `spec.nodeName` but still
+uses the cluster-wide pods endpoint, so a single-namespace Role is insufficient.
+The exporter exposes `workload_app` on its metrics to all scrape consumers.
+The application label may be absent from a pod. Confirm each attributed sample
+has a populated `pod_uuid`. Kedify uses the UID and container for attribution
+and ignores `workload_app`.
+[AMD v1.5.1 watcher configuration](https://github.com/ROCm/device-metrics-exporter/blob/v1.5.1/pkg/exporter/exporter.go#L343-L362) · [Pod informer implementation](https://github.com/ROCm/device-metrics-exporter/blob/v1.5.1/pkg/client/k8s.go#L473-L482)
 
 Export `gpu_gfx_activity`
 (percent), `gpu_used_vram` and `gpu_total_vram` (MiB) with the default metric
