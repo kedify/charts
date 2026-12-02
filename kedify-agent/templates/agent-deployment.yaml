@@ -88,6 +88,11 @@ spec:
             - name: INSIGHTS_GPU_DCGM_SERVICE
               value: {{ . | quote }}
             {{- end }}
+            {{- $gpu := get (.Values.agent.insights | default dict) "gpu" | default dict }}
+            {{- with (include "kedify-agent.trustedGPUService" $gpu.amdExistingService) }}
+            - name: INSIGHTS_GPU_AMD_SERVICE
+              value: {{ . | quote }}
+            {{- end }}
             - name: KEDIFY_SERVER
               value: {{ .Values.agent.kedifyServer }}
             {{- with .Values.agent.agentId }}

@@ -28,6 +28,12 @@ agent:
       existingService: gpu-operator/nvidia-dcgm-exporter:9400
 ```
 
+For whole AMD GPUs, set `agent.insights.gpu.amdExistingService` to a trusted
+AMD Device Metrics Exporter Service, for example `amd-gpu/exporter:5000`.
+This enables observations only. An existing AMD exporter can run alongside
+an existing or chart-installed NVIDIA exporter. Configure distinct endpoints.
+The optional discovery Role grants read access in each exporter's namespace.
+
 Enable Kedify Kubernetes resource telemetry for the workload namespaces being
 monitored. For chart-managed configuration, set
 `agent.kedifyConfiguration.telemetry.kubernetesResources.disabled=false`.
@@ -45,7 +51,8 @@ allocation but holds the device recommendation.
 | Framebuffer used | `DCGM_FI_DEV_FB_USED_BYTES` | `DCGM_FI_DEV_FB_USED` (MiB) |
 | Framebuffer capacity | `DCGM_FI_DEV_FB_CAPACITY_BYTES` | `DCGM_FI_DEV_FB_TOTAL` (MiB) |
 
-Direct collection observes whole NVIDIA devices. A canary proposal also needs
+For two whole NVIDIA Tesla T4 devices or two A100-SXM4-80GB devices of the
+same profile, Insights can propose a one-device canary. A proposal also needs
 independent evidence of workload ownership and demand, plus verified capacity.
 MIG, shared-device and DRA allocations stay held. If a legacy exporter omits
 total framebuffer memory, capacity stays unknown.

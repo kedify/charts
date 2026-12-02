@@ -40,6 +40,12 @@ agent:
       existingService: gpu-operator/nvidia-dcgm-exporter:9400
 ```
 
+For whole AMD GPUs, set `agent.insights.gpu.amdExistingService` to a trusted
+AMD Device Metrics Exporter Service, for example `amd-gpu/exporter:5000`.
+This enables observations only. An existing AMD exporter can run alongside
+an existing or chart-installed NVIDIA exporter. Configure distinct endpoints.
+The optional discovery Role grants read access in each exporter's namespace.
+
 Enable Kedify Kubernetes resource telemetry for the workload namespaces being
 monitored. For chart-managed configuration, set
 `agent.kedifyConfiguration.telemetry.kubernetesResources.disabled=false`.
@@ -57,7 +63,8 @@ allocation but holds the device recommendation.
 | Framebuffer used | `DCGM_FI_DEV_FB_USED_BYTES` | `DCGM_FI_DEV_FB_USED` (MiB) |
 | Framebuffer capacity | `DCGM_FI_DEV_FB_CAPACITY_BYTES` | `DCGM_FI_DEV_FB_TOTAL` (MiB) |
 
-Direct collection observes whole NVIDIA devices. A canary proposal also needs
+For two whole NVIDIA Tesla T4 devices or two A100-SXM4-80GB devices of the
+same profile, Insights can propose a one-device canary. A proposal also needs
 independent evidence of workload ownership and demand, plus verified capacity.
 MIG, shared-device and DRA allocations stay held. If a legacy exporter omits
 total framebuffer memory, capacity stays unknown.
@@ -185,6 +192,7 @@ Agent; dedicated multicluster mode requires the global settings.
 | agent.sharding.pools | list | `[]` | Label-shard pools rendered in the Agent namespace as `kedify-agent-sharding` with a `pools.yaml` entry. Each pool has a name, explicit disjoint namespaces, optional `Rendezvous` or `LoadAware` strategy and `keyLabel`, and shards with unique `id` and `tenantRef` (`namespace/release`). Requires multi-tenant KEDA and KPA features. Create pools before adding SO/SJ resources; the Agent owns the enrollment annotation. |
 | agent.insights.gpu.installExporter | bool | `false` | Install the standalone NVIDIA DCGM exporter for GPU Insights. Mutually exclusive with existingService. |
 | agent.insights.gpu.existingService | string | `""` | Trusted existing exporter in namespace/service:port format. Leave empty to disable direct collection or use the bundled exporter. |
+| agent.insights.gpu.amdExistingService | string | `""` | Trusted existing AMD Device Metrics Exporter in namespace/service:port format. Enables whole-device observations. |
 | agent.insights.gpu.createDiscoveryRole | bool | `false` | Create a discovery Role in the exporter's namespace for restricted Agent installations. Requires agent.rbac.create, readServices and readPods. |
 | agent.insights.cpuThrottling.enabled | bool | `true` | Collect CPU throttling for monitored containers when Kubernetes resource telemetry is active. Uses existing Pod and Node reads and kubelet access (get on nodes/proxy). Enabling collection does not grant additional kubelet permissions. |
 | agent.features.argoRolloutsEnabled | bool | `false` | Enable Argo Rollout targets for Pod Resource Profiles and Pod Resource Autoscalers by granting read-only Rollout RBAC. |

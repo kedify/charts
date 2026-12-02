@@ -14,12 +14,15 @@
   {{- if not $exporter.Values.service.enable }}{{ fail "standalone GPU collection requires dcgm-exporter.service.enable" }}{{ end -}}
   {{- $service = printf "%s/%s:%v" (include "dcgm-exporter.namespace" $exporter) (include "dcgm-exporter.fullname" $exporter) $exporter.Values.service.port -}}
 {{- end -}}
-{{- if $service -}}
+{{- if and $service (eq $service ($gpu.amdExistingService | default "")) }}{{ fail "NVIDIA and AMD exporter endpoints must be distinct" }}{{ end -}}
+{{- include "kedify-agent.trustedGPUService" $service -}}
+{{- end -}}
+
+{{- define "kedify-agent.trustedGPUService" -}}
+{{- with . -}}
   {{- $tail := "([-a-z0-9]{0,61}[a-z0-9])?" -}}
-  {{- if not (regexMatch (printf "^[a-z0-9]%s/[a-z]%s:[1-9][0-9]{0,4}$" $tail $tail) $service) }}{{ fail "trusted GPU exporter must use namespace/service:port" }}{{ end -}}
-  {{- if gt (atoi (last (splitList ":" $service))) 65535 }}{{ fail "GPU exporter port must be at most 65535" }}{{ end -}}
-  {{- $service -}}
-{{- else if $gpu.createDiscoveryRole -}}
-  {{- fail "GPU discovery RBAC requires a trusted exporter Service" -}}
+  {{- if not (regexMatch (printf "^[a-z0-9]%s/[a-z]%s:[1-9][0-9]{0,4}$" $tail $tail) .) }}{{ fail "trusted GPU exporter must use namespace/service:port" }}{{ end -}}
+  {{- if gt (atoi (last (splitList ":" .))) 65535 }}{{ fail "GPU exporter port must be at most 65535" }}{{ end -}}
+  {{- . -}}
 {{- end -}}
 {{- end -}}

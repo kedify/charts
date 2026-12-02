@@ -25,10 +25,10 @@ def exporter(docs, kind)
   docs.select { |doc| doc['kind'] == kind && doc.dig('metadata', 'labels', 'helm.sh/chart') == 'dcgm-exporter-4.9.0' }
 end
 
-def gpu_address(docs)
+def gpu_address(docs, env_name = 'INSIGHTS_GPU_DCGM_SERVICE')
   agent = docs.find { |doc| doc['kind'] == 'Deployment' && doc.dig('spec', 'template', 'spec', 'serviceAccountName') == 'kedify-agent' }
   agent.fetch('spec').fetch('template').fetch('spec').fetch('containers').flat_map { |c| c.fetch('env', []) }
-       .select { |v| v['name'] == 'INSIGHTS_GPU_DCGM_SERVICE' }.map { |v| v['value'] }
+       .select { |v| v['name'] == env_name }.map { |v| v['value'] }
 end
 
 existing = 'agent.insights.gpu.existingService=gpu-operator/existing:9400'
@@ -130,4 +130,23 @@ render('agent.insights.gpu.existingService=https://host', failure: 'namespace/se
 render('agent.insights.gpu.existingService=ns/service:65536', failure: '65535')
 render(role, failure: 'trusted exporter Service')
 %w[create readServices readPods].each { |key| render(existing, role, "agent.rbac.#{key}=false", failure: 'Role requires') }
+amd = 'agent.insights.gpu.amdExistingService=amd-gpu/exporter:5000'
+amd_env = 'INSIGHTS_GPU_AMD_SERVICE'
+amd_only = render(amd)
+raise 'unexpected AMD defaults' unless gpu_address(off, amd_env).empty? && amd_only.size == off.size
+raise 'unexpected NVIDIA collection' unless gpu_address(amd_only).empty? && exporter(amd_only, 'DaemonSet').empty?
+raise 'missing AMD configuration' unless gpu_address(amd_only, amd_env) == ['amd-gpu/exporter:5000']
+[existing, install].each do |nvidia|
+  both = render(nvidia, amd, role)
+  raise 'missing NVIDIA configuration' unless gpu_address(both).size == 1
+  raise 'missing AMD configuration' unless gpu_address(both, amd_env) == ['amd-gpu/exporter:5000']
+  amd_role = both.find { |d| d['kind'] == 'Role' && d.dig('metadata', 'name') == 'insights-step6-amd-gpu-discovery' }
+  raise 'wrong AMD Role scope' unless amd_role.dig('metadata', 'namespace') == 'amd-gpu'
+  raise 'wrong AMD discovery rights' unless amd_role.fetch('rules') == [expected.first.merge('resourceNames' => ['exporter'])] + expected.drop(1)
+  amd_binding = both.find { |d| d['kind'] == 'RoleBinding' && d.dig('metadata', 'namespace') == 'amd-gpu' }
+  raise 'wrong AMD Role binding' unless amd_binding.fetch('subjects') == [agent_subject] && amd_binding.dig('roleRef', 'name') == amd_role.dig('metadata', 'name')
+end
+render(amd, 'agent.insights.gpu.existingService=amd-gpu/exporter:5000', failure: 'endpoints must be distinct')
+render(install, 'agent.insights.gpu.amdExistingService=insights-step6-gpu/insights-step6-dcgm-exporter:9400', failure: 'endpoints must be distinct')
+render('agent.insights.gpu.amdExistingService=amd-gpu/1bad:80', failure: 'namespace/service:port')
 puts 'GPU chart rendering passed'
