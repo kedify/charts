@@ -42,13 +42,22 @@ agent:
 
 Enable Kedify Kubernetes resource telemetry for the workload namespaces being
 monitored. For chart-managed configuration, set
-`agent.kedifyConfiguration.telemetry.kubernetesResources.disabled=false`. Configure the exporter to attach pod UID, container and device
+`agent.kedifyConfiguration.telemetry.kubernetesResources.disabled=false`.
+Configure the exporter to attach pod UID, container and device
 labels to utilization and framebuffer samples. In the NVIDIA 4.9 chart set
 `config.sources.kubernetes.pod_uid=true`. Legacy exporters supporting pod UID
 require both `DCGM_EXPORTER_KUBERNETES=true` and
 `DCGM_EXPORTER_KUBERNETES_ENABLE_POD_UID=true`, plus a service account token
 and pod read access. If attribution labels are missing, Insights can display
 allocation but holds the device recommendation.
+
+| Gauge | DCGM Exporter 4.9 | Legacy |
+| --- | --- | --- |
+| Device utilization | `DCGM_FI_DEV_GPU_UTIL_RATIO` (ratio) | `DCGM_FI_DEV_GPU_UTIL` (%) |
+| Framebuffer used | `DCGM_FI_DEV_FB_USED_BYTES` | `DCGM_FI_DEV_FB_USED` (MiB) |
+| Framebuffer capacity | `DCGM_FI_DEV_FB_CAPACITY_BYTES` | `DCGM_FI_DEV_FB_TOTAL` (MiB) |
+
+If the legacy exporter omits total framebuffer memory, capacity stays unknown.
 
 Use a Service with a selector for the exporter pods. Those pods must have their
 own IPs (`hostNetwork: false`). Allow the Agent to reach the pods' HTTP metrics
@@ -58,18 +67,31 @@ pods to trusted telemetry administrators.
 To install one standalone exporter per eligible GPU node on a cluster without
 an exporter, set `dcgm-exporter.enabled=true` and leave `existingService`
 empty. The GPU driver and container runtime must already expose devices, and
-kubelet pod-resources must be available. The chart installs no drivers, GPU
-Operator or device plugin. The default selector requires
-`nvidia.com/gpu.present=true`, and the exporter tolerates the `nvidia.com/gpu`
-taint. Required node affinity excludes GPU Operator nodes where either
-`nvidia.com/gpu.deploy.dcgm-exporter` or `nvidia.com/gpu.deploy.dcgm-exporter-dra`
-is `true`. GPU nodes without these ownership labels remain eligible. If your
-provider uses other labels or installs the exporter outside the Operator, verify
-which pools already run an exporter and restrict the subchart's node selector
-or affinity to standalone pools. Preserve the Operator exclusions in each
-custom affinity term. Set tolerations and runtime class for your GPU pool. Its service account can read pods for UID attribution. Its three
-counters cover utilization, framebuffer use and capacity. Direct collection
-requires neither Prometheus nor a ServiceMonitor.
+kubelet pod-resources must be available. Choose an exporter namespace whose
+Pod Security admission permits the exporter's kubelet `hostPath` mount. The
+chart installs no drivers, GPU Operator or device plugin.
+
+The exporter targets Linux nodes with at least one of these GPU labels:
+
+- NVIDIA `nvidia.com/gpu.present=true`
+- [AKS](https://learn.microsoft.com/en-us/azure/aks/use-labels) `kubernetes.azure.com/accelerator=nvidia`
+- [GKE](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/gpus) `cloud.google.com/gke-gpu=true`
+
+Managed GPU pools may lack the NVIDIA label. Each affinity term excludes nodes
+with either `nvidia.com/gpu.deploy.dcgm-exporter=true` or
+`nvidia.com/gpu.deploy.dcgm-exporter-dra=true`. For a custom GPU label, replace
+the `nodeSelectorTerms` list and retain both exclusions in every term. Helm
+merges `nodeSelector` maps, so an old `nvidia.com/gpu.present` selector also
+restricts all affinity terms. Remove the old selector from your release values
+and upgrade with `--reset-values -f <complete-release-values.yaml>` to apply
+the desired configuration. Setting the old key to YAML `null` can render a
+null-valued selector in the exporter DaemonSet.
+
+Check for exporters installed outside the Operator, and narrow the selector to
+standalone pools. The default toleration matches `nvidia.com/gpu`. Configure
+tolerations and runtime class for your pool. The exporter service account can
+read pods for UID attribution. Direct collection requires neither Prometheus
+nor a ServiceMonitor.
 
 The default Agent RBAC includes discovery access. For restricted installations,
 grant the Agent `get` on the named Service, `list` on EndpointSlices and `get`

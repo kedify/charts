@@ -416,18 +416,23 @@ dcgm-exporter:
       kubernetes:
         pod_uid: true
   nodeSelector:
-    nvidia.com/gpu.present: "true"
+    kubernetes.io/os: linux
   affinity:
     nodeAffinity:
       requiredDuringSchedulingIgnoredDuringExecution:
         nodeSelectorTerms:
           - matchExpressions:
-              - key: nvidia.com/gpu.deploy.dcgm-exporter
-                operator: NotIn
-                values: ["true"]
-              - key: nvidia.com/gpu.deploy.dcgm-exporter-dra
-                operator: NotIn
-                values: ["true"]
+              - {key: nvidia.com/gpu.present, operator: In, values: ["true"]}
+              - &excludeOperator {key: nvidia.com/gpu.deploy.dcgm-exporter, operator: NotIn, values: ["true"]}
+              - &excludeDraOperator {key: nvidia.com/gpu.deploy.dcgm-exporter-dra, operator: NotIn, values: ["true"]}
+          - matchExpressions:
+              - {key: kubernetes.azure.com/accelerator, operator: In, values: [nvidia]}
+              - *excludeOperator
+              - *excludeDraOperator
+          - matchExpressions:
+              - {key: cloud.google.com/gke-gpu, operator: In, values: ["true"]}
+              - *excludeOperator
+              - *excludeDraOperator
   tolerations:
     - key: nvidia.com/gpu
       operator: Exists

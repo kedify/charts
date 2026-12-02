@@ -37,16 +37,33 @@ raise 'unexpected exporter' unless [off, reuse].all? { |docs| exporter(docs, 'Da
 raise 'unexpected GPU environment' unless gpu_address(off).empty? && gpu_address(reuse) == ['gpu-operator/existing:9400']
 raise 'reuse must preserve resource count' unless off.size == reuse.size
 
+agent_subject = {'kind' => 'ServiceAccount', 'name' => 'kedify-agent', 'namespace' => 'insights-step6-gpu'}
+bound_roles = off.select { |doc| doc['kind'] == 'ClusterRoleBinding' && doc.fetch('subjects', []).include?(agent_subject) }
+                 .map { |binding| binding.dig('roleRef', 'name') }
+agent_rules = off.select { |doc| doc['kind'] == 'ClusterRole' && bound_roles.include?(doc.dig('metadata', 'name')) }
+                 .flat_map { |role_doc| role_doc.fetch('rules') }
+[['', 'services', 'get'], ['discovery.k8s.io', 'endpointslices', 'list'], ['', 'pods', 'get']].each do |group, resource, verb|
+  granted = agent_rules.any? do |rule|
+    rule['apiGroups'].include?(group) && rule['resources'].include?(resource) && rule['verbs'].include?(verb) && !rule['resourceNames']
+  end
+  raise "default Agent RBAC missing #{verb} #{resource}" unless granted
+end
+
 installed = render(install)
 raise 'expected one exporter' unless exporter(installed, 'DaemonSet').size == 1 && exporter(installed, 'Service').size == 1
 raise 'unexpected ServiceMonitor' unless exporter(installed, 'ServiceMonitor').empty?
 raise 'wrong default exporter' unless gpu_address(installed) == ['insights-step6-gpu/insights-step6-dcgm-exporter:9400']
 pod = exporter(installed, 'DaemonSet').first.dig('spec', 'template', 'spec')
 raise 'exporter needs its own pod IP' if pod['hostNetwork']
-raise 'GPU nodes only' unless pod['nodeSelector'] == {'nvidia.com/gpu.present' => 'true'}
+raise 'Linux nodes only' unless pod['nodeSelector'] == {'kubernetes.io/os' => 'linux'}
 terms = pod.dig('affinity', 'nodeAffinity', 'requiredDuringSchedulingIgnoredDuringExecution', 'nodeSelectorTerms')
 excluded = %w[nvidia.com/gpu.deploy.dcgm-exporter nvidia.com/gpu.deploy.dcgm-exporter-dra]
-raise 'GPU Operator exporter node exclusion' unless terms == [{'matchExpressions' => excluded.map { |key| {'key' => key, 'operator' => 'NotIn', 'values' => ['true']} }}]
+guards = excluded.map { |key| {'key' => key, 'operator' => 'NotIn', 'values' => ['true']} }
+gpu_labels = {'nvidia.com/gpu.present' => 'true', 'kubernetes.azure.com/accelerator' => 'nvidia', 'cloud.google.com/gke-gpu' => 'true'}
+expected_terms = gpu_labels.map do |key, value|
+  {'matchExpressions' => [{'key' => key, 'operator' => 'In', 'values' => [value]}] + guards}
+end
+raise 'each scheduling path needs a GPU and both Operator exclusions' unless terms == expected_terms
 raise 'GPU taints' unless pod['tolerations'].include?({'key' => 'nvidia.com/gpu', 'operator' => 'Exists'})
 raise 'unnecessary capabilities' unless Array(pod['containers'].first.dig('securityContext', 'capabilities', 'add')).empty?
 configs = exporter(installed, 'ConfigMap').map { |cm| cm.fetch('data') }.reduce({}, :merge)
@@ -65,6 +82,8 @@ expected = [{'apiGroups' => [''], 'resources' => ['services'], 'resourceNames' =
 raise 'unexpected discovery permissions' unless access.fetch('rules') == expected
 binding = scoped.find { |d| d['kind'] == 'RoleBinding' && d.dig('metadata', 'name') == access.dig('metadata', 'name') }
 raise 'wrong discovery binding' unless binding.dig('metadata', 'namespace') == 'gpu-operator' && binding.fetch('subjects') == [{'kind' => 'ServiceAccount', 'name' => 'kedify-agent', 'namespace' => 'insights-step6-gpu'}]
+raise 'numeric namespace prefix' unless gpu_address(render('agent.insights.gpu.existingService=1ns/valid:80')) == ['1ns/valid:80']
+render('agent.insights.gpu.existingService=valid/1bad:80', failure: 'namespace/service:port')
 render(existing, install, failure: 'choose either')
 render(install, 'dcgm-exporter.service.enable=false', failure: 'service.enable')
 render('agent.insights.gpu.existingService=https://host', failure: 'namespace/service:port')
