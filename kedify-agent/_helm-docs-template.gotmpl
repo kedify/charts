@@ -14,6 +14,57 @@
 
 {{ template "chart.requirementsSection" . }}
 
+## GPU Insights from a DCGM exporter
+
+GPU collection defaults to off. It requires an Agent build that supports
+`INSIGHTS_GPU_DCGM_SERVICE`. The minimum released Agent version is pending.
+Check the cluster for an existing exporter, including one managed by NVIDIA GPU
+Operator. Reuse its trusted, administrator-controlled Service when available:
+
+```yaml
+agent:
+  insights:
+    gpu:
+      existingService: gpu-operator/nvidia-dcgm-exporter:9400
+```
+
+Enable Kedify Kubernetes resource telemetry for the workload namespaces being
+monitored. Configure the exporter to attach pod UID, container and device
+labels to utilization and framebuffer samples. In the NVIDIA 4.9 chart set
+`config.sources.kubernetes.pod_uid=true`. Legacy exporters supporting pod UID
+require both `DCGM_EXPORTER_KUBERNETES=true` and
+`DCGM_EXPORTER_KUBERNETES_ENABLE_POD_UID=true`, plus a service account token
+and pod read access. If attribution labels are missing, Insights can display
+allocation but holds the device recommendation.
+
+Use a Service with a selector for the exporter pods. Those pods must have their
+own IPs (`hostNetwork: false`). Allow the Agent to reach the pods' HTTP metrics
+port, normally 9400. Restrict changes to the Service, EndpointSlices and exporter
+pods to trusted telemetry administrators.
+
+To install one standalone exporter per eligible GPU node on a cluster without
+an exporter, set `dcgm-exporter.enabled=true` and leave `existingService`
+empty. The GPU driver and container runtime must already expose devices, and
+kubelet pod-resources must be available. The chart installs no drivers, GPU
+Operator or device plugin. The default selector requires
+`nvidia.com/gpu.present=true`, and the exporter tolerates the `nvidia.com/gpu`
+taint. Required node affinity excludes GPU Operator nodes where either
+`nvidia.com/gpu.deploy.dcgm-exporter` or `nvidia.com/gpu.deploy.dcgm-exporter-dra`
+is `true`. GPU nodes without these ownership labels remain eligible. If your
+provider uses other labels or installs the exporter outside the Operator, verify
+which pools already run an exporter and restrict the subchart's node selector
+or affinity to standalone pools. Preserve the Operator exclusions in each
+custom affinity term. Set tolerations and runtime class for your GPU pool. Its service account can read pods for UID attribution. Its three
+counters cover utilization, framebuffer use and capacity. Direct collection
+requires neither Prometheus nor a ServiceMonitor.
+
+The default Agent RBAC includes discovery access. For restricted installations,
+grant the Agent `get` on the named Service, `list` on EndpointSlices and `get`
+on pods in the exporter namespace. Alternatively set
+`agent.insights.gpu.createDiscoveryRole=true` to install this namespaced Role
+and binding. This requires `agent.rbac.create`, `readPods` and `readServices`.
+The exporter namespace must exist before Helm installs namespaced resources.
+
 ## Optional KPA installation
 
 Set `kpa.enabled=true` to install the Kedify Pod Autoscaler controller and CRD

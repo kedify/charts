@@ -84,6 +84,10 @@ spec:
           command:
             - /manager
           env:
+            {{- with (include "kedify-agent.gpuService" .) }}
+            - name: INSIGHTS_GPU_DCGM_SERVICE
+              value: {{ . | quote }}
+            {{- end }}
             - name: KEDIFY_SERVER
               value: {{ .Values.agent.kedifyServer }}
             {{- with .Values.agent.agentId }}

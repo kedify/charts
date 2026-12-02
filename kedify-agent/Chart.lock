@@ -1,4 +1,7 @@
 dependencies:
+- name: dcgm-exporter
+  repository: https://nvidia.github.io/dcgm-exporter/helm-charts
+  version: 4.9.0
 - name: keda
   repository: https://kedify.github.io/charts
   version: v2.21.1-0
@@ -20,5 +23,5 @@ dependencies:
 - name: kedify-observability
   repository: oci://ghcr.io/kedify/charts
   version: 0.0.4
-digest: sha256:209d37c22c1f0be5f2bc73c867f55f17e133b4e19a63dc91cba7952bd72c76e2
-generated: "2026-11-27T00:38:49.36574051Z"
+digest: sha256:7668c9e95b5d2eb8c845b340d94e0a0d79f3717e7baeb1c0bebb5e4470465180
+generated: "2026-12-02T10:22:33.432148+01:00"

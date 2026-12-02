@@ -61,6 +61,9 @@ jobs:
       - name: Test CPU throttling permissions
         run: kedify-agent/test/cpu-throttling-rendering.sh
 
+      - name: Test GPU exporter rendering
+        run: ruby kedify-agent/test/gpu-rendering.rb
+
       - name: Test KPA rendering
         run: kedify-agent/test/kpa-rendering.sh
 
