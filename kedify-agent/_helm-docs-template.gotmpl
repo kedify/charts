@@ -34,8 +34,16 @@ AMD Device Metrics Exporter Service, for example `amd-gpu/exporter:5000`.
 This enables observations only. An existing AMD exporter can run alongside
 an existing or chart-installed NVIDIA exporter. Configure distinct endpoints.
 The optional discovery Role grants read access in each exporter's namespace.
-Set `POD_UUID` and `GPU_UUID` in the AMD exporter's `GPUConfig.Labels` and
-allow its service account to read application pods. Export `gpu_gfx_activity`
+Set `POD_UUID` and `GPU_UUID` in `GPUConfig.Labels`. In exporter v1.5.1,
+configure a nonempty `GPUConfig.ExtraPodLabels` map to start its Kubernetes
+pod watcher. For example, map `workload_app` to `app.kubernetes.io/name` and grant
+the exporter service account `list` and `watch` on pods in its watch scope.
+The application label may be absent from a pod. Confirm the exporter emits
+a populated `pod_uuid`. Kedify uses the UID and
+container for attribution and ignores the additional application label.
+[AMD v1.5.1 pod watcher](https://github.com/ROCm/device-metrics-exporter/blob/v1.5.1/pkg/exporter/exporter.go#L343-L362)
+
+Export `gpu_gfx_activity`
 (percent), `gpu_used_vram` and `gpu_total_vram` (MiB) with the default metric
 names. Attribution requires a matching `amd.com/gpu` allocation, pod UID,
 container, physical UUID and whole-device partition labels. Partial readings
