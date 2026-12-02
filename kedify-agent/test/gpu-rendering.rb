@@ -1,12 +1,15 @@
 #!/usr/bin/env ruby
 # Run after helm dependency build. Uses Ruby's standard library.
+require 'fileutils'
+require 'json'
 require 'open3'
+require 'tmpdir'
 require 'yaml'
 
 CHART = File.expand_path('..', __dir__)
 
-def render(*settings, failure: nil)
-  args = ['helm', 'template', 'insights-step6', CHART, '--namespace', 'insights-step6-gpu',
+def render(*settings, failure: nil, chart: CHART)
+  args = ['helm', 'template', 'insights-step6', chart, '--namespace', 'insights-step6-gpu',
           '--set', 'agent.createApiKeySecret=false']
   settings.each { |value| args.concat(['--set', value]) }
   out, err, status = Open3.capture3(*args)
@@ -29,7 +32,7 @@ def gpu_address(docs)
 end
 
 existing = 'agent.insights.gpu.existingService=gpu-operator/existing:9400'
-install = 'dcgm-exporter.enabled=true'
+install = 'agent.insights.gpu.installExporter=true'
 role = 'agent.insights.gpu.createDiscoveryRole=true'
 off = render
 reuse = render(existing)
@@ -49,7 +52,31 @@ agent_rules = off.select { |doc| doc['kind'] == 'ClusterRole' && bound_roles.inc
   raise "default Agent RBAC missing #{verb} #{resource}" unless granted
 end
 
-installed = render(install)
+# Earlier draft values must never install an exporter. A missing Insights group
+# still renders the existing Agent, including the CPU compatibility path.
+['dcgm-exporter.enabled=true', 'agent.insights=null', 'agent.insights.gpu=null', 'tags.gpuExporter=true'].each do |setting|
+  docs = render(setting)
+  raise "unexpected GPU installation with #{setting}" unless exporter(docs, 'DaemonSet').empty? && gpu_address(docs).empty?
+end
+render('agent.insights=null', 'tags.gpuExporter=true', failure: 'requires agent.insights.gpu.installExporter=true')
+# Helm --reuse-values uses the *previous chart's* values as parent defaults,
+# unlike a normal -f override. Model the pre-GPU release with its CPU settings.
+Dir.mktmpdir('insights-step6-helm-upgrade') do |dir|
+  chart = File.join(dir, 'kedify-agent')
+  FileUtils.cp_r(CHART, chart)
+  path = File.join(chart, 'values.yaml')
+  prior = YAML.load_stream(File.read(path)).first
+  prior.fetch('agent').fetch('insights').delete('gpu')
+  prior.delete('dcgm-exporter')
+  prior.delete('tags')
+  File.write(path, JSON.pretty_generate(prior))
+  render(chart: chart, failure: 'missing Kedify GPU exporter defaults')
+  render(install, chart: chart, failure: 'missing Kedify GPU exporter defaults')
+  legacy_off = render('agent.insights.gpu.installExporter=false', chart: chart)
+  raise 'legacy explicit opt-out installed exporter' unless exporter(legacy_off, 'DaemonSet').empty? && gpu_address(legacy_off).empty?
+end
+render('agent.insights.gpu.installExporter=invalid', failure: 'must be a boolean')
+installed = render(install, 'dcgm-exporter.enabled=false')
 raise 'expected one exporter' unless exporter(installed, 'DaemonSet').size == 1 && exporter(installed, 'Service').size == 1
 raise 'unexpected ServiceMonitor' unless exporter(installed, 'ServiceMonitor').empty?
 raise 'wrong default exporter' unless gpu_address(installed) == ['insights-step6-gpu/insights-step6-dcgm-exporter:9400']

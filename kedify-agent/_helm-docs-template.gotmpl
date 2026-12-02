@@ -60,8 +60,21 @@ port, normally 9400. Restrict changes to the Service, EndpointSlices and exporte
 pods to trusted telemetry administrators.
 
 To install one standalone exporter per eligible GPU node on a cluster without
-an exporter, set `dcgm-exporter.enabled=true` and leave `existingService`
-empty. The GPU driver and container runtime must already expose devices, and
+an exporter, set `agent.insights.gpu.installExporter=true` and leave `existingService`
+empty. Configure exporter settings under `dcgm-exporter`. Earlier draft values
+used `dcgm-exporter.enabled`; move an intended opt-in to
+`agent.insights.gpu.installExporter` when upgrading.
+
+When upgrading an older release, use `helm upgrade <release> <chart>
+--reset-then-reuse-values` to load the new chart defaults and reapply stored
+custom settings. On older Helm versions, use `--reset-values -f
+<complete-release-values.yaml>` with all intended settings. Plain `--reuse-values`
+can discard the new exporter defaults. The chart stops the upgrade if Helm
+selects the exporter with those defaults missing. Explicitly setting
+`agent.insights.gpu.installExporter=false` keeps the exporter off on a legacy
+upgrade.
+
+The GPU driver and container runtime must already expose devices, and
 kubelet pod-resources must be available. Choose an exporter namespace whose
 Pod Security admission permits the exporter's kubelet `hostPath` mount. The
 chart installs no drivers, GPU Operator or device plugin.

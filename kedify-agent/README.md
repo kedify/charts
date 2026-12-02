@@ -72,8 +72,21 @@ port, normally 9400. Restrict changes to the Service, EndpointSlices and exporte
 pods to trusted telemetry administrators.
 
 To install one standalone exporter per eligible GPU node on a cluster without
-an exporter, set `dcgm-exporter.enabled=true` and leave `existingService`
-empty. The GPU driver and container runtime must already expose devices, and
+an exporter, set `agent.insights.gpu.installExporter=true` and leave `existingService`
+empty. Configure exporter settings under `dcgm-exporter`. Earlier draft values
+used `dcgm-exporter.enabled`; move an intended opt-in to
+`agent.insights.gpu.installExporter` when upgrading.
+
+When upgrading an older release, use `helm upgrade <release> <chart>
+--reset-then-reuse-values` to load the new chart defaults and reapply stored
+custom settings. On older Helm versions, use `--reset-values -f
+<complete-release-values.yaml>` with all intended settings. Plain `--reuse-values`
+can discard the new exporter defaults. The chart stops the upgrade if Helm
+selects the exporter with those defaults missing. Explicitly setting
+`agent.insights.gpu.installExporter=false` keeps the exporter off on a legacy
+upgrade.
+
+The GPU driver and container runtime must already expose devices, and
 kubelet pod-resources must be available. Choose an exporter namespace whose
 Pod Security admission permits the exporter's kubelet `hostPath` mount. The
 chart installs no drivers, GPU Operator or device plugin.
@@ -164,6 +177,7 @@ Agent; dedicated multicluster mode requires the global settings.
 | global.features.kedifyPodAutoscalerEnabled | bool | `false` | Enable resource metrics collection and Prometheus endpoint discovery for Kedify Pod Autoscaler (KPA). KPA can be installed separately; leave disabled when its CRD/controller is not present |
 | agent.sharding | object | `{"pools":[]}` | Label-shard pools assigned by this Agent. Requires multitenant KEDA and KPA features. Each tenantRef names a separately installed, selector-capable tenant KEDA/KPA pair; the bundled KEDA dependency remains the ordinary, unsharded default installation. Pools are additions-only after enrollment; create them before adding SO/SJ resources. |
 | agent.sharding.pools | list | `[]` | Label-shard pools rendered in the Agent namespace as `kedify-agent-sharding` with a `pools.yaml` entry. Each pool has a name, explicit disjoint namespaces, optional `Rendezvous` or `LoadAware` strategy and `keyLabel`, and shards with unique `id` and `tenantRef` (`namespace/release`). Requires multi-tenant KEDA and KPA features. Create pools before adding SO/SJ resources; the Agent owns the enrollment annotation. |
+| agent.insights.gpu.installExporter | bool | `false` | Install the standalone NVIDIA DCGM exporter for GPU Insights. Mutually exclusive with existingService. |
 | agent.insights.gpu.existingService | string | `""` | Trusted existing exporter in namespace/service:port format. Leave empty to disable direct collection or use the bundled exporter. |
 | agent.insights.gpu.createDiscoveryRole | bool | `false` | Create a discovery Role in the exporter's namespace for restricted Agent installations. Requires agent.rbac.create, readServices and readPods. |
 | agent.insights.cpuThrottling.enabled | bool | `true` | Collect CPU throttling for monitored containers when Kubernetes resource telemetry is active. Uses existing Pod and Node reads and kubelet access (get on nodes/proxy). Enabling collection does not grant additional kubelet permissions. |

@@ -159,6 +159,8 @@ agent:
   metricsWatchNamespace: ""
   insights:
     gpu:
+      # -- Install the standalone NVIDIA DCGM exporter for GPU Insights. Mutually exclusive with existingService.
+      installExporter: false
       # -- Trusted existing exporter in namespace/service:port format. Leave empty to disable direct collection or use the bundled exporter.
       existingService: ""
       # -- Create a discovery Role in the exporter's namespace for restricted Agent installations. Requires agent.rbac.create, readServices and readPods.
@@ -399,9 +401,13 @@ kedify-observability:
   # For all available values, check https://github.com/kedify/charts/blob/main/kedify-observability/values.yaml
   enabled: false
 
-# Optional standalone NVIDIA exporter for nodes with a working GPU driver/runtime.
+# Helm treats dependencies with a missing condition as enabled. Keep the
+# exporter off for upgrades whose stored values omit the Insights group.
+tags:
+  gpuExporter: false
+
+# Upstream settings for the optional standalone NVIDIA exporter.
 dcgm-exporter:
-  enabled: false
   customMetrics: |
     DCGM_FI_DEV_GPU_UTIL_RATIO, gauge, GPU utilization as a ratio.
     DCGM_FI_DEV_FB_USED_BYTES, gauge, Used framebuffer memory in bytes.
