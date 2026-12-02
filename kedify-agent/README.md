@@ -26,10 +26,11 @@ Kubernetes: `>=v1.23.0-0`
 | oci://ghcr.io/kedify/charts | kpa | 0.3.2 |
 | oci://ghcr.io/kedify/charts | otel-add-on | 0.1.6 |
 
-## GPU Insights from a DCGM exporter
+## GPU Insights from NVIDIA and AMD exporters
 
-GPU collection defaults to off. It requires an Agent build that supports
-`INSIGHTS_GPU_DCGM_SERVICE`. The minimum released Agent version is pending.
+GPU collection defaults to off. It requires an Agent build that supports the
+selected source, `INSIGHTS_GPU_DCGM_SERVICE` or `INSIGHTS_GPU_AMD_SERVICE`.
+The minimum released Agent version is pending.
 Check the cluster for an existing exporter, including one managed by NVIDIA GPU
 Operator. Reuse its trusted, administrator-controlled Service when available:
 
@@ -45,6 +46,12 @@ AMD Device Metrics Exporter Service, for example `amd-gpu/exporter:5000`.
 This enables observations only. An existing AMD exporter can run alongside
 an existing or chart-installed NVIDIA exporter. Configure distinct endpoints.
 The optional discovery Role grants read access in each exporter's namespace.
+Set `POD_UUID` and `GPU_UUID` in the AMD exporter's `GPUConfig.Labels` and
+allow its service account to read application pods. Export `gpu_gfx_activity`
+(percent), `gpu_used_vram` and `gpu_total_vram` (MiB) with the default metric
+names. Attribution requires a matching `amd.com/gpu` allocation, pod UID,
+container, physical UUID and whole-device partition labels. Partial readings
+hold guidance. [AMD exporter v1.5.1 configuration](https://github.com/ROCm/device-metrics-exporter/blob/v1.5.1/docs/configuration/configmap.md)
 
 Enable Kedify Kubernetes resource telemetry for the workload namespaces being
 monitored. For chart-managed configuration, set
