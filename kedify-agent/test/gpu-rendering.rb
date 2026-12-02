@@ -54,10 +54,11 @@ end
 
 # Earlier draft values must never install an exporter. A missing Insights group
 # still renders the existing Agent, including the CPU compatibility path.
-['dcgm-exporter.enabled=true', 'agent.insights=null', 'agent.insights.gpu=null', 'tags.gpuExporter=true'].each do |setting|
+['dcgm-exporter.enabled=true', 'dcgm-exporter=null', 'agent.insights=null', 'agent.insights.gpu=null', 'tags.gpuExporter=true'].each do |setting|
   docs = render(setting)
   raise "unexpected GPU installation with #{setting}" unless exporter(docs, 'DaemonSet').empty? && gpu_address(docs).empty?
 end
+render(install, 'dcgm-exporter=null', failure: 'missing Kedify GPU exporter defaults')
 render('agent.insights=null', 'tags.gpuExporter=true', failure: 'requires agent.insights.gpu.installExporter=true')
 # Helm --reuse-values uses the *previous chart's* values as parent defaults,
 # unlike a normal -f override. Model the pre-GPU release with its CPU settings.
@@ -72,6 +73,7 @@ Dir.mktmpdir('insights-step6-helm-upgrade') do |dir|
   File.write(path, JSON.pretty_generate(prior))
   render(chart: chart, failure: 'missing Kedify GPU exporter defaults')
   render(install, chart: chart, failure: 'missing Kedify GPU exporter defaults')
+  render(install, 'tags.gpuExporter=false', chart: chart, failure: 'missing Kedify GPU exporter defaults')
   legacy_off = render('agent.insights.gpu.installExporter=false', chart: chart)
   raise 'legacy explicit opt-out installed exporter' unless exporter(legacy_off, 'DaemonSet').empty? && gpu_address(legacy_off).empty?
 end
@@ -96,6 +98,13 @@ raise 'unnecessary capabilities' unless Array(pod['containers'].first.dig('secur
 env = pod.fetch('containers').first.fetch('env')
 %w[NVIDIA_MIG_MONITOR_DEVICES NVIDIA_MIG_CONFIG_DEVICES].each do |name|
   raise "unexpected MIG device access: #{name}" unless env.select { |v| v['name'] == name } == [{'name' => name, 'value' => ''}]
+end
+custom_env = render(install, 'dcgm-exporter.extraEnv[0].name=NVIDIA_MIG_MONITOR_DEVICES', 'dcgm-exporter.extraEnv[0].value=',
+                    'dcgm-exporter.extraEnv[1].name=NVIDIA_MIG_CONFIG_DEVICES', 'dcgm-exporter.extraEnv[1].value=',
+                    'dcgm-exporter.extraEnv[2].name=TZ', 'dcgm-exporter.extraEnv[2].value=UTC')
+custom_pod_env = exporter(custom_env, 'DaemonSet').first.dig('spec', 'template', 'spec', 'containers').first.fetch('env')
+{'NVIDIA_MIG_MONITOR_DEVICES' => '', 'NVIDIA_MIG_CONFIG_DEVICES' => '', 'TZ' => 'UTC'}.each do |name, value|
+  raise "unexpected custom exporter env: #{name}" unless custom_pod_env.select { |v| v['name'] == name } == [{'name' => name, 'value' => value}]
 end
 configs = exporter(installed, 'ConfigMap').map { |cm| cm.fetch('data') }.reduce({}, :merge)
 raise 'missing pod UID' unless YAML.load_stream(configs.fetch('config.yaml')).first.dig('sources', 'kubernetes', 'pod_uid') == true

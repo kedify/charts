@@ -61,16 +61,18 @@ pods to trusted telemetry administrators.
 
 To install one standalone exporter per eligible GPU node on a cluster without
 an exporter, set `agent.insights.gpu.installExporter=true` and leave `existingService`
-empty. Configure exporter settings under `dcgm-exporter`. Earlier draft values
+empty. Omit the `dcgm-exporter` key to use the bundled settings. Remove a bare
+`dcgm-exporter:` or explicit null entry before opting in, including on first
+install. Configure exporter overrides under `dcgm-exporter`. An unreleased draft
 used `dcgm-exporter.enabled`; move an intended opt-in to
 `agent.insights.gpu.installExporter` when upgrading.
 
 When upgrading an older release, use `helm upgrade <release> <chart>
 --reset-then-reuse-values` to load the new chart defaults and reapply stored
 custom settings. On older Helm versions, use `--reset-values -f
-<complete-release-values.yaml>` with all intended settings. Plain `--reuse-values`
-can discard the new exporter defaults. The chart stops the upgrade if Helm
-selects the exporter with those defaults missing. Explicitly setting
+<complete-release-values.yaml>` with all intended settings. Plain `--reuse-values` from a pre-GPU release
+fails without an explicit opt-out because Helm discards the new defaults and
+selects the exporter dependency. Explicitly setting
 `agent.insights.gpu.installExporter=false` keeps the exporter off on a legacy
 upgrade.
 

@@ -408,6 +408,8 @@ tags:
 
 # Upstream settings for the optional standalone NVIDIA exporter.
 dcgm-exporter:
+  # Internal marker that the exporter received the Kedify parent defaults.
+  kedifyDefaultsVersion: v1
   # Whole-device observation does not require MIG monitoring or configuration access.
   extraEnv:
     - name: NVIDIA_MIG_MONITOR_DEVICES

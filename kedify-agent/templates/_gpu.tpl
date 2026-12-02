@@ -3,15 +3,14 @@
 {{- $service := $gpu.existingService | default "" -}}
 {{- $install := dig "installExporter" false $gpu -}}
 {{- if not (kindIs "bool" $install) }}{{ fail "agent.insights.gpu.installExporter must be a boolean" }}{{ end -}}
-{{- /* --reuse-values can replace the complete parent defaults with an older release's values.
-      Without our GPU dependency tag, the subchart can then load its own upstream defaults. */ -}}
-{{- if and (hasKey .Subcharts "dcgm-exporter") (not (hasKey (.Values.tags | default dict) "gpuExporter")) }}
-  {{- fail "missing Kedify GPU exporter defaults: upgrade with --reset-then-reuse-values, or --reset-values -f <complete-release-values.yaml>" -}}
+{{- $exporter := index .Subcharts "dcgm-exporter" -}}
+{{- with $exporter -}}
+  {{- /* A null vendor block or legacy --reuse-values can drop every Kedify subchart default. */ -}}
+  {{- if ne (.Values.kedifyDefaultsVersion | default "") "v1" }}{{ fail "missing Kedify GPU exporter defaults: remove any null dcgm-exporter entry; for upgrades use --reset-then-reuse-values, or --reset-values -f <complete-release-values.yaml>" }}{{ end -}}
+  {{- if not $install }}{{ fail "standalone GPU exporter requires agent.insights.gpu.installExporter=true" }}{{ end -}}
 {{- end -}}
-{{- if and (hasKey .Subcharts "dcgm-exporter") (not $install) }}{{ fail "standalone GPU exporter requires agent.insights.gpu.installExporter=true" }}{{ end -}}
 {{- if $install -}}
   {{- if $service }}{{ fail "choose either agent.insights.gpu.existingService or agent.insights.gpu.installExporter" }}{{ end -}}
-  {{- $exporter := index .Subcharts "dcgm-exporter" -}}
   {{- if not $exporter.Values.service.enable }}{{ fail "standalone GPU collection requires dcgm-exporter.service.enable" }}{{ end -}}
   {{- $service = printf "%s/%s:%v" (include "dcgm-exporter.namespace" $exporter) (include "dcgm-exporter.fullname" $exporter) $exporter.Values.service.port -}}
 {{- end -}}
