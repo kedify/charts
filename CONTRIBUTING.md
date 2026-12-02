@@ -2,6 +2,17 @@
 
 Thanks for helping making KEDA better!
 
+## Building the Kedify Agent chart
+
+From the repository root, register the chart repositories and fetch the locked
+packages before rendering or packaging the Agent chart from source:
+
+```sh
+helm repo add kedify https://kedify.github.io/charts
+helm repo add nvidia-dcgm https://nvidia.github.io/dcgm-exporter/helm-charts
+helm dependency build kedify-agent
+```
+
 ## Shipping a new version
 
 > ⚠️ New Helm chart versions are only released in conjunction with KEDA Core or hotfixes, individual PRs do not have to perform these steps

@@ -29,7 +29,8 @@ agent:
 ```
 
 Enable Kedify Kubernetes resource telemetry for the workload namespaces being
-monitored. Configure the exporter to attach pod UID, container and device
+monitored. For chart-managed configuration, set
+`agent.kedifyConfiguration.telemetry.kubernetesResources.disabled=false`. Configure the exporter to attach pod UID, container and device
 labels to utilization and framebuffer samples. In the NVIDIA 4.9 chart set
 `config.sources.kubernetes.pod_uid=true`. Legacy exporters supporting pod UID
 require both `DCGM_EXPORTER_KUBERNETES=true` and

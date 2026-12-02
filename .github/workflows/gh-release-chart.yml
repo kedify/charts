@@ -75,6 +75,7 @@ jobs:
           set -o pipefail
           kubectl create ns keda --dry-run=client -o yaml | kubectl apply -f -
           helm repo add kedify https://kedify.github.io/charts
+          helm repo add nvidia-dcgm https://nvidia.github.io/dcgm-exporter/helm-charts
           helm repo update kedify
           helm dependency update kedify-agent
           helm dependency build kedify-agent
@@ -118,7 +119,7 @@ jobs:
         with:
           token: ${{ secrets.GH_PAT }}
           linting: "off"
-          dependencies: "kedify,https://kedify.github.io/charts"
+          dependencies: "kedify,https://kedify.github.io/charts;nvidia-dcgm,https://nvidia.github.io/dcgm-exporter/helm-charts"
           charts_dir: "."
       - name: Push Tag
         id: push_tag
@@ -132,6 +133,8 @@ jobs:
         if: inputs.chart == 'kedify-agent'
         run: |
           set -euo pipefail
+          helm repo add kedify https://kedify.github.io/charts --force-update
+          helm repo add nvidia-dcgm https://nvidia.github.io/dcgm-exporter/helm-charts --force-update
           mkdir -p ./artifacts
           CHART_DIR="$PWD/kedify-agent" "$PWD/scripts/print-image-names.sh" > ./artifacts/air-gapped-images.txt
           "$PWD/scripts/update-generated-images-json.sh" \
