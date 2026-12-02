@@ -553,6 +553,13 @@ rules:
   - get
 {{- end }}
 {{- if .Values.agent.rbac.readMetrics }}
+# Verify the current template of a watched Job’s CronJob owner.
+- apiGroups:
+  - batch
+  resources:
+  - cronjobs
+  verbs:
+  - get
 - apiGroups:
   - metrics.k8s.io
   resources:
