@@ -93,6 +93,10 @@ end
 raise 'each scheduling path needs a GPU and both Operator exclusions' unless terms == expected_terms
 raise 'GPU taints' unless pod['tolerations'].include?({'key' => 'nvidia.com/gpu', 'operator' => 'Exists'})
 raise 'unnecessary capabilities' unless Array(pod['containers'].first.dig('securityContext', 'capabilities', 'add')).empty?
+env = pod.fetch('containers').first.fetch('env')
+%w[NVIDIA_MIG_MONITOR_DEVICES NVIDIA_MIG_CONFIG_DEVICES].each do |name|
+  raise "unexpected MIG device access: #{name}" unless env.select { |v| v['name'] == name } == [{'name' => name, 'value' => ''}]
+end
 configs = exporter(installed, 'ConfigMap').map { |cm| cm.fetch('data') }.reduce({}, :merge)
 raise 'missing pod UID' unless YAML.load_stream(configs.fetch('config.yaml')).first.dig('sources', 'kubernetes', 'pod_uid') == true
 raise 'unexpected counters' unless configs.fetch('metrics').strip.lines.map { |s| s.split(',').first }.sort == %w[DCGM_FI_DEV_FB_CAPACITY_BYTES DCGM_FI_DEV_FB_USED_BYTES DCGM_FI_DEV_GPU_UTIL_RATIO]

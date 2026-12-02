@@ -408,6 +408,12 @@ tags:
 
 # Upstream settings for the optional standalone NVIDIA exporter.
 dcgm-exporter:
+  # Whole-device observation does not require MIG monitoring or configuration access.
+  extraEnv:
+    - name: NVIDIA_MIG_MONITOR_DEVICES
+      value: ""
+    - name: NVIDIA_MIG_CONFIG_DEVICES
+      value: ""
   customMetrics: |
     DCGM_FI_DEV_GPU_UTIL_RATIO, gauge, GPU utilization as a ratio.
     DCGM_FI_DEV_FB_USED_BYTES, gauge, Used framebuffer memory in bytes.

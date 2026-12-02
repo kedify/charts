@@ -110,7 +110,11 @@ null-valued selector in the exporter DaemonSet.
 Check for exporters installed outside the Operator, and narrow the selector to
 standalone pools. The default toleration matches `nvidia.com/gpu`. Configure
 tolerations and runtime class for your pool. The exporter service account can
-read pods for UID attribution. Direct collection requires neither Prometheus
+read pods for UID attribution. The bundled exporter sets
+`NVIDIA_MIG_MONITOR_DEVICES` and `NVIDIA_MIG_CONFIG_DEVICES` to empty strings
+for whole-device observation without `SYS_ADMIN`. When overriding the upstream
+`extraEnv` list, retain both entries so the runtime can start the exporter.
+Direct collection requires neither Prometheus
 nor a ServiceMonitor.
 
 The default Agent RBAC includes discovery access. For restricted installations,
