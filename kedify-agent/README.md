@@ -57,7 +57,14 @@ allocation but holds the device recommendation.
 | Framebuffer used | `DCGM_FI_DEV_FB_USED_BYTES` | `DCGM_FI_DEV_FB_USED` (MiB) |
 | Framebuffer capacity | `DCGM_FI_DEV_FB_CAPACITY_BYTES` | `DCGM_FI_DEV_FB_TOTAL` (MiB) |
 
-If the legacy exporter omits total framebuffer memory, capacity stays unknown.
+Direct collection observes whole NVIDIA devices. A canary proposal also needs
+independent evidence of workload ownership and demand, plus verified capacity.
+MIG, shared-device and DRA allocations stay held. If a legacy exporter omits
+total framebuffer memory, capacity stays unknown.
+
+The Agent samples up to eight nodes per pass and rotates across eligible nodes.
+It holds collection if the trusted Service spans more than 32 EndpointSlices.
+For larger fleets, select a smaller exporter pool with a dedicated Service.
 
 Use a Service with a selector for the exporter pods. Those pods must have their
 own IPs (`hostNetwork: false`). Allow the Agent to reach the pods' HTTP metrics
