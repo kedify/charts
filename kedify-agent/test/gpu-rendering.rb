@@ -40,6 +40,20 @@ raise 'unexpected exporter' unless [off, reuse].all? { |docs| exporter(docs, 'Da
 raise 'unexpected GPU environment' unless gpu_address(off).empty? && gpu_address(reuse) == ['gpu-operator/existing:9400']
 raise 'reuse must preserve resource count' unless off.size == reuse.size
 
+federation_env = 'INSIGHTS_RUNTIME_PROMETHEUS_SERVICE'
+federation = 'agent.insights.prometheusService=monitoring/prometheus:9090'
+prom = render(federation)
+raise 'federation enabled by default' unless gpu_address(off, federation_env).empty?
+raise 'wrong federation endpoint' unless gpu_address(prom, federation_env) == ['monitoring/prometheus:9090']
+rbac = ->(docs) { docs.select { |doc| %w[Role ClusterRole RoleBinding ClusterRoleBinding].include?(doc['kind']) } }
+raise 'federation changed chart resources or permissions' unless prom.size == off.size && rbac.call(prom) == rbac.call(off)
+combined = render(federation, existing)
+raise 'lost direct GPU service' unless gpu_address(combined) == gpu_address(reuse) && gpu_address(combined, federation_env) == gpu_address(prom, federation_env)
+['https://external.example:9090', 'monitoring/1invalid:80', 'bad_/prom:9090', 'monitoring/prom:0',
+ 'monitoring/prom:65536', 'monitoring/prom:9090/federate', "#{'a' * 64}/prom:80", 'true', '123'].each do |bad|
+  render("agent.insights.prometheusService=#{bad}", failure: 'agent.insights.prometheusService')
+end
+
 agent_subject = {'kind' => 'ServiceAccount', 'name' => 'kedify-agent', 'namespace' => 'insights-step6-gpu'}
 bound_roles = off.select { |doc| doc['kind'] == 'ClusterRoleBinding' && doc.fetch('subjects', []).include?(agent_subject) }
                  .map { |binding| binding.dig('roleRef', 'name') }
@@ -67,6 +81,7 @@ Dir.mktmpdir('insights-step6-helm-upgrade') do |dir|
   FileUtils.cp_r(CHART, chart)
   path = File.join(chart, 'values.yaml')
   prior = YAML.load_stream(File.read(path)).first
+  prior.fetch('agent').fetch('insights').delete('prometheusService')
   prior.fetch('agent').fetch('insights').delete('gpu')
   prior.delete('dcgm-exporter')
   prior.delete('tags')
@@ -76,6 +91,10 @@ Dir.mktmpdir('insights-step6-helm-upgrade') do |dir|
   render(install, 'tags.gpuExporter=false', chart: chart, failure: 'missing Kedify GPU exporter defaults')
   legacy_off = render('agent.insights.gpu.installExporter=false', chart: chart)
   raise 'legacy explicit opt-out installed exporter' unless exporter(legacy_off, 'DaemonSet').empty? && gpu_address(legacy_off).empty?
+  raise 'legacy values enabled federation' unless gpu_address(legacy_off, federation_env).empty?
+  legacy_prom = render('agent.insights.gpu.installExporter=false', federation, chart: chart)
+  raise 'legacy values lost federation' unless gpu_address(legacy_prom, federation_env) == gpu_address(prom, federation_env)
+
 end
 render('agent.insights.gpu.installExporter=invalid', failure: 'must be a boolean')
 installed = render(install, 'dcgm-exporter.enabled=false')

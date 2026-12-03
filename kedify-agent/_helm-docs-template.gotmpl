@@ -14,6 +14,12 @@
 
 {{ template "chart.requirementsSection" . }}
 
+## JVM and GPU Insights from Prometheus
+
+Set `agent.insights.prometheusService` to an administrator-controlled Prometheus Service, for example `monitoring/prometheus:9090`. Use a DNS namespace and Service name and a numeric port from 1 to 65535. Allow the Agent to reach the Service’s HTTP `/federate` endpoint. The setting is empty by default and requires an Agent build that supports `INSIGHTS_RUNTIME_PROMETHEUS_SERVICE`.
+
+Configure recording rules on that Prometheus instance to produce `kedify_insights_runtime_sample` from existing JVM exporters and supplemental GPU sources. Match the rules to your exporter metrics, units, Pod UID, container and workload revision. The Agent queries those normalized samples through the selected Service. Direct GPU exporter selection is independent of federation. [Step 6 recording rule examples](https://github.com/kedify/examples/pull/138)
+
 ## GPU Insights from NVIDIA and AMD exporters
 
 GPU collection defaults to off. It requires an Agent build that supports the

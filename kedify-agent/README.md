@@ -26,6 +26,12 @@ Kubernetes: `>=v1.23.0-0`
 | oci://ghcr.io/kedify/charts | kpa | 0.3.2 |
 | oci://ghcr.io/kedify/charts | otel-add-on | 0.1.6 |
 
+## JVM and GPU Insights from Prometheus
+
+Set `agent.insights.prometheusService` to an administrator-controlled Prometheus Service, for example `monitoring/prometheus:9090`. Use a DNS namespace and Service name and a numeric port from 1 to 65535. Allow the Agent to reach the Service’s HTTP `/federate` endpoint. The setting is empty by default and requires an Agent build that supports `INSIGHTS_RUNTIME_PROMETHEUS_SERVICE`.
+
+Configure recording rules on that Prometheus instance to produce `kedify_insights_runtime_sample` from existing JVM exporters and supplemental GPU sources. Match the rules to your exporter metrics, units, Pod UID, container and workload revision. The Agent queries those normalized samples through the selected Service. Direct GPU exporter selection is independent of federation. [Step 6 recording rule examples](https://github.com/kedify/examples/pull/138)
+
 ## GPU Insights from NVIDIA and AMD exporters
 
 GPU collection defaults to off. It requires an Agent build that supports the
@@ -212,6 +218,7 @@ Agent; dedicated multicluster mode requires the global settings.
 | global.features.kedifyPodAutoscalerEnabled | bool | `false` | Enable resource metrics collection and Prometheus endpoint discovery for Kedify Pod Autoscaler (KPA). KPA can be installed separately; leave disabled when its CRD/controller is not present |
 | agent.sharding | object | `{"pools":[]}` | Label-shard pools assigned by this Agent. Requires multitenant KEDA and KPA features. Each tenantRef names a separately installed, selector-capable tenant KEDA/KPA pair; the bundled KEDA dependency remains the ordinary, unsharded default installation. Pools are additions-only after enrollment; create them before adding SO/SJ resources. |
 | agent.sharding.pools | list | `[]` | Label-shard pools rendered in the Agent namespace as `kedify-agent-sharding` with a `pools.yaml` entry. Each pool has a name, explicit disjoint namespaces, optional `Rendezvous` or `LoadAware` strategy and `keyLabel`, and shards with unique `id` and `tenantRef` (`namespace/release`). Requires multi-tenant KEDA and KPA features. Create pools before adding SO/SJ resources; the Agent owns the enrollment annotation. |
+| agent.insights.prometheusService | string | `""` | Trusted Prometheus federation Service for normalized JVM and supplemental GPU observations in namespace/service:port format. Empty disables federation. |
 | agent.insights.gpu.installExporter | bool | `false` | Install the standalone NVIDIA DCGM exporter for GPU Insights. Mutually exclusive with existingService. |
 | agent.insights.gpu.existingService | string | `""` | Trusted existing exporter in namespace/service:port format. Leave empty to disable direct collection or use the bundled exporter. |
 | agent.insights.gpu.amdExistingService | string | `""` | Trusted existing AMD Device Metrics Exporter in namespace/service:port format. Enables whole-device observations. |

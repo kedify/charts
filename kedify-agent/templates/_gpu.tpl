@@ -19,10 +19,15 @@
 {{- end -}}
 
 {{- define "kedify-agent.trustedGPUService" -}}
-{{- with . -}}
+{{- include "kedify-agent.trustedService" (dict "address" . "setting" "GPU exporter") -}}
+{{- end -}}
+
+{{- define "kedify-agent.trustedService" -}}
+{{- $setting := .setting -}}
+{{- with .address -}}
   {{- $tail := "([-a-z0-9]{0,61}[a-z0-9])?" -}}
-  {{- if not (regexMatch (printf "^[a-z0-9]%s/[a-z]%s:[1-9][0-9]{0,4}$" $tail $tail) .) }}{{ fail "trusted GPU exporter must use namespace/service:port" }}{{ end -}}
-  {{- if gt (atoi (last (splitList ":" .))) 65535 }}{{ fail "GPU exporter port must be at most 65535" }}{{ end -}}
+  {{- if not (regexMatch (printf "^[a-z0-9]%s/[a-z]%s:[1-9][0-9]{0,4}$" $tail $tail) .) }}{{ fail (printf "%s must use namespace/service:port" $setting) }}{{ end -}}
+  {{- if gt (atoi (last (splitList ":" .))) 65535 }}{{ fail (printf "%s port must be at most 65535" $setting) }}{{ end -}}
   {{- . -}}
 {{- end -}}
 {{- end -}}

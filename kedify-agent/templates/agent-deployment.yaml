@@ -84,11 +84,18 @@ spec:
           command:
             - /manager
           env:
+            {{- $insights := .Values.agent.insights | default dict }}
+            {{- $prom := get $insights "prometheusService" }}
+            {{- if and (hasKey $insights "prometheusService") (not (kindIs "string" $prom)) }}{{ fail "agent.insights.prometheusService must be a string in namespace/service:port format" }}{{ end }}
+            {{- with (include "kedify-agent.trustedService" (dict "address" $prom "setting" "agent.insights.prometheusService")) }}
+            - name: INSIGHTS_RUNTIME_PROMETHEUS_SERVICE
+              value: {{ . | quote }}
+            {{- end }}
             {{- with (include "kedify-agent.gpuService" .) }}
             - name: INSIGHTS_GPU_DCGM_SERVICE
               value: {{ . | quote }}
             {{- end }}
-            {{- $gpu := get (.Values.agent.insights | default dict) "gpu" | default dict }}
+            {{- $gpu := get $insights "gpu" | default dict }}
             {{- with (include "kedify-agent.trustedGPUService" $gpu.amdExistingService) }}
             - name: INSIGHTS_GPU_AMD_SERVICE
               value: {{ . | quote }}

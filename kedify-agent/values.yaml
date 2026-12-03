@@ -158,6 +158,8 @@ agent:
   # or if unset denotes all namespaces, the collecting itself needs to be also enabled by KubernetesMetricsScraping flag
   metricsWatchNamespace: ""
   insights:
+    # -- Trusted Prometheus federation Service for normalized JVM and supplemental GPU observations in namespace/service:port format. Empty disables federation.
+    prometheusService: ""
     gpu:
       # -- Install the standalone NVIDIA DCGM exporter for GPU Insights. Mutually exclusive with existingService.
       installExporter: false
