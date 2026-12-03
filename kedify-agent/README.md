@@ -30,6 +30,10 @@ Kubernetes: `>=v1.23.0-0`
 
 Set `agent.insights.prometheusService` to an administrator-controlled Prometheus Service, for example `monitoring/prometheus:9090`. Use a DNS namespace and Service name and a numeric port from 1 to 65535. Allow the Agent to reach the Service’s HTTP `/federate` endpoint. The setting is empty by default and requires an Agent build that supports `INSIGHTS_RUNTIME_PROMETHEUS_SERVICE`.
 
+Fresh installations disable Kubernetes resource telemetry. For chart-managed configuration, set `agent.kedifyConfiguration.telemetry.kubernetesResources.disabled=false` and scope `agent.metricsWatchNamespace` to the intended workload namespaces (comma-separated). An empty namespace setting selects all namespaces.
+
+Use an existing JVM exporter. Optionally annotate the Pod template with `insights.kedify.io/jvm-container: <container-name>` so Insights knows to expect JVM evidence during startup or when exporter samples are missing.
+
 Configure recording rules on that Prometheus instance to produce `kedify_insights_runtime_sample` from existing JVM exporters and supplemental GPU sources. Match the rules to your exporter metrics, units, Pod UID, container and workload revision. The Agent queries those normalized samples through the selected Service. Direct GPU exporter selection is independent of federation. [Step 6 recording rule examples](https://github.com/kedify/examples/pull/138)
 
 ## GPU Insights from NVIDIA and AMD exporters
