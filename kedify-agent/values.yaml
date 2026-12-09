@@ -158,6 +158,9 @@ agent:
   # or if unset denotes all namespaces, the collecting itself needs to be also enabled by KubernetesMetricsScraping flag
   metricsWatchNamespace: ""
   insights:
+    batch:
+      # -- Enable batch Insights collection and get-only CronJob owner lookup when agent.rbac.readMetrics is enabled.
+      enabled: false
     # -- Trusted Prometheus federation Service for normalized JVM and supplemental GPU observations in namespace/service:port format. Empty disables federation.
     prometheusService: ""
     gpu:

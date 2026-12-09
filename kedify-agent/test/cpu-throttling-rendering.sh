@@ -31,3 +31,21 @@ restricted=$(render --set global.features.podResourceProfilesEnabled=false --set
 [[ "$restricted" != *nodes/proxy* && "$restricted" != *pods/resize* ]]
 # Turning off collection must preserve the existing profile permissions.
 [[ "$disabled" == *nodes/proxy* && "$disabled" == *pods/resize* ]]
+
+check_batch() {
+  local expected=$1 manifest value
+  shift
+  manifest=$(render "$@")
+  value=$(awk '/name: METRICS_BATCH_INSIGHTS_ENABLED$/ { getline; print $2 }' <<< "$manifest")
+  [[ "$value" == "\"$expected\"" ]]
+  if [[ "$expected" == true ]]; then
+    [[ "$manifest" == *$'  - cronjobs\n  verbs:\n  - get\n- apiGroups:'* ]]
+  else
+    [[ "$manifest" != *'  - cronjobs'* ]]
+  fi
+}
+check_batch false
+check_batch true --set agent.insights.batch.enabled=true
+check_batch false --set agent.insights.batch.enabled=true --set agent.rbac.readMetrics=false
+check_batch false --set-string agent.insights.batch.enabled=false
+check_batch false --set agent.insights=null

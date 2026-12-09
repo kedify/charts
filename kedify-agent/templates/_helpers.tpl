@@ -133,3 +133,8 @@ CRD installation labels
 {{- printf "%s\n" (( $.Files.Get $path | fromYaml).metadata).name -}}
 {{- end -}}
 {{- end -}}
+
+{{- define "kedify-agent.batchInsightsEnabled" -}}
+{{- $batch := get (.Values.agent.insights | default dict) "batch" | default dict -}}
+{{- and (eq (toString .Values.agent.rbac.readMetrics) "true") (eq (toString $batch.enabled) "true") -}}
+{{- end -}}

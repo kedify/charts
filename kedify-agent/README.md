@@ -227,6 +227,7 @@ Agent; dedicated multicluster mode requires the global settings.
 | agent.insights.gpu.existingService | string | `""` | Trusted existing exporter in namespace/service:port format. Leave empty to disable direct collection or use the bundled exporter. |
 | agent.insights.gpu.amdExistingService | string | `""` | Trusted existing AMD Device Metrics Exporter in namespace/service:port format. Enables whole-device observations. |
 | agent.insights.gpu.createDiscoveryRole | bool | `false` | Create a discovery Role in the exporter's namespace for restricted Agent installations. Requires agent.rbac.create, readServices and readPods. |
+| agent.insights.batch.enabled | bool | `false` | Enable batch Insights collection and get-only CronJob owner lookup when agent.rbac.readMetrics is enabled. |
 | agent.insights.cpuThrottling.enabled | bool | `true` | Collect CPU throttling for monitored containers when Kubernetes resource telemetry is active. Uses existing Pod and Node reads and kubelet access (get on nodes/proxy). Enabling collection does not grant additional kubelet permissions. |
 | agent.features.argoRolloutsEnabled | bool | `false` | Enable Argo Rollout targets for Pod Resource Profiles and Pod Resource Autoscalers by granting read-only Rollout RBAC. |
 | agent.features.multicluster | object | `{"enabled":false,"vClusterDiscoveryEnabled":false}` | Enable distributed multicluster scaling (DSO/DSJ). Prefer global.features.multicluster when this chart installs KEDA/KPA. Dedicated mode requires the global settings. |
