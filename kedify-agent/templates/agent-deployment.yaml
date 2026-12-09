@@ -169,9 +169,9 @@ spec:
             - name: METRICS_FOR_LABELED_NAMESPACES_ENABLED
               value: {{ $recommendationsForLabeledNamespaces | quote }}
             {{- end }}
-            {{- /* Preserve an explicit opt-out from earlier chart previews. */}}
             - name: METRICS_BATCH_INSIGHTS_ENABLED
               value: {{ include "kedify-agent.batchInsightsEnabled" . | quote }}
+            {{- /* Preserve an explicit opt-out from earlier chart previews. */}}
             - name: METRICS_CPU_THROTTLING_ENABLED
               {{- $collector := dig "insights" "cpuThrottling" "enabled" true .Values.agent }}
               {{- $previewCollector := dig "metricsCPUThrottlingEnabled" true .Values.agent }}

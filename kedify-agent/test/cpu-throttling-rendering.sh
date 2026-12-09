@@ -38,11 +38,16 @@ check_batch() {
   manifest=$(render "$@")
   value=$(awk '/name: METRICS_BATCH_INSIGHTS_ENABLED$/ { getline; print $2 }' <<< "$manifest")
   [[ "$value" == "\"$expected\"" ]]
-  if [[ "$expected" == true ]]; then
-    [[ "$manifest" == *$'  - cronjobs\n  verbs:\n  - get\n- apiGroups:'* ]]
-  else
-    [[ "$manifest" != *'  - cronjobs'* ]]
-  fi
+  ruby -ryaml -e '
+    grants = YAML.load_stream(STDIN.read).compact.flat_map do |doc|
+      Array(doc["rules"]).select { |rule| Array(rule["resources"]).include?("cronjobs") }.map do |rule|
+        [doc["kind"], doc.dig("metadata", "name"), rule]
+      end
+    end
+    rule = {"apiGroups" => ["batch"], "resources" => ["cronjobs"], "verbs" => ["get"]}
+    expected = ARGV.first == "true" ? [["ClusterRole", "kedify-manager-role", rule]] : []
+    abort "unexpected CronJob grants: #{grants.inspect}" unless grants == expected
+  ' "$expected" <<< "$manifest"
 }
 check_batch false
 check_batch true --set agent.insights.batch.enabled=true
