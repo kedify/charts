@@ -90,9 +90,10 @@ spec:
             - name: KEDIFY_AGENT_ID
               value: {{ . }}
             {{- end }}
-            {{- if .Values.agent.agentStateSecret.enabled }}
+            {{- $agentStateSecret := .Values.agent.agentStateSecret | default (dict) }}
+            {{- if $agentStateSecret.enabled }}
             - name: KEDIFY_AGENT_STATE_SECRET
-              value: {{ .Values.agent.agentStateSecret.name | quote }}
+              value: {{ $agentStateSecret.name | default "kedify-agent-state" | quote }}
             {{- end }}
             {{- if .Values.agent.orgId }}
             - name: KEDIFY_ORGANIZATION_ID

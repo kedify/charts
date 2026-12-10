@@ -15,6 +15,15 @@ render() {
 }
 
 render >"${default_render}"
+# Releases upgraded with --reuse-values carry values from before agentStateSecret existed.
+if ! legacy_render=$(render --set agent.agentStateSecret=null 2>&1); then
+  echo "Render without agent.agentStateSecret must succeed: ${legacy_render}" >&2
+  exit 1
+fi
+if ! cmp -s "${default_render}" <(printf '%s\n' "${legacy_render}"); then
+  echo "Render without agent.agentStateSecret must match the default render" >&2
+  exit 1
+fi
 render --set agent.agentStateSecret.enabled=true --set agent.agentStateSecret.name=custom-state >"${enabled_render}"
 
 for unexpected in 'agent-state-secret.yaml' 'KEDIFY_AGENT_STATE_SECRET'; do
