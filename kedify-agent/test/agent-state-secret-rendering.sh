@@ -5,7 +5,8 @@ set -euo pipefail
 chart_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 default_render="$(mktemp)"
 enabled_render="$(mktemp)"
-trap 'rm -f "${default_render}" "${enabled_render}"' EXIT
+legacy_render="$(mktemp)"
+trap 'rm -f "${default_render}" "${enabled_render}" "${legacy_render}"' EXIT
 
 render() {
   helm template test "${chart_dir}" \
@@ -16,11 +17,12 @@ render() {
 
 render >"${default_render}"
 # Releases upgraded with --reuse-values carry values from before agentStateSecret existed.
-if ! legacy_render=$(render --set agent.agentStateSecret=null 2>&1); then
-  echo "Render without agent.agentStateSecret must succeed: ${legacy_render}" >&2
+# Helm may warn on stderr about the nulled key; only stdout is compared.
+if ! render --set agent.agentStateSecret=null >"${legacy_render}"; then
+  echo "Render without agent.agentStateSecret must succeed" >&2
   exit 1
 fi
-if ! cmp -s "${default_render}" <(printf '%s\n' "${legacy_render}"); then
+if ! diff -u "${default_render}" "${legacy_render}" >&2; then
   echo "Render without agent.agentStateSecret must match the default render" >&2
   exit 1
 fi
@@ -43,7 +45,7 @@ document() {
 }
 
 state_secret=$(document agent-state-secret.yaml)
-if ! grep -qx '  name: custom-state' <<<"${state_secret}"; then
+if ! grep -qx '  name: "custom-state"' <<<"${state_secret}"; then
   echo "Enabled render is missing the agent state Secret" >&2
   exit 1
 fi
