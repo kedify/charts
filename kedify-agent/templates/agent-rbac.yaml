@@ -552,6 +552,14 @@ rules:
   - watch
   - get
 {{- end }}
+{{- if eq (include "kedify-agent.batchInsightsEnabled" .) "true" }}
+- apiGroups:
+  - batch
+  resources:
+  - cronjobs
+  verbs:
+  - get
+{{- end }}
 {{- if .Values.agent.rbac.readMetrics }}
 - apiGroups:
   - metrics.k8s.io

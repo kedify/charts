@@ -46,8 +46,10 @@ jobs:
       - name: Install Helm
         uses: Azure/setup-helm@dda3372f752e03dde6b3237bc9431cdc2f7a02a2 # v5.0.0
 
-      - name: Add Kedify chart repository
-        run: helm repo add kedify https://kedify.github.io/charts
+      - name: Add Agent dependency repositories
+        run: |
+          helm repo add kedify https://kedify.github.io/charts
+          helm repo add nvidia-dcgm https://nvidia.github.io/dcgm-exporter/helm-charts
 
       - name: Build chart dependencies
         run: helm dependency build kedify-agent
@@ -57,6 +59,12 @@ jobs:
 
       - name: Lint chart
         run: helm lint kedify-agent --values kedify-agent/test/test-values.yaml
+
+      - name: Test CPU throttling permissions
+        run: kedify-agent/test/cpu-throttling-rendering.sh
+
+      - name: Test GPU exporter rendering
+        run: ruby kedify-agent/test/gpu-rendering.rb
 
       - name: Test KPA rendering
         run: kedify-agent/test/kpa-rendering.sh

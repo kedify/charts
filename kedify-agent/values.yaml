@@ -163,6 +163,26 @@ agent:
   # comma-separated list of namespaces where pod utilization metrics should be collected
   # or if unset denotes all namespaces, the collecting itself needs to be also enabled by KubernetesMetricsScraping flag
   metricsWatchNamespace: ""
+  insights:
+    batch:
+      # -- Enable batch Insights collection and get-only CronJob owner lookup when agent.rbac.readMetrics is enabled.
+      enabled: false
+    # -- Trusted Prometheus federation Service for normalized JVM and supplemental GPU observations in namespace/service:port format. Empty disables federation.
+    prometheusService: ""
+    gpu:
+      # -- Install the standalone NVIDIA DCGM exporter for GPU Insights. Mutually exclusive with existingService.
+      installExporter: false
+      # -- Trusted existing exporter in namespace/service:port format. Leave empty to disable direct collection or use the bundled exporter.
+      existingService: ""
+      # -- Trusted existing AMD Device Metrics Exporter in namespace/service:port format. Enables whole-device observations.
+      amdExistingService: ""
+      # -- Create a discovery Role in the exporter's namespace for restricted Agent installations. Requires agent.rbac.create, readServices and readPods.
+      createDiscoveryRole: false
+    cpuThrottling:
+      # -- Collect CPU throttling for monitored containers when Kubernetes resource telemetry is active.
+      # Uses existing Pod and Node reads and kubelet access (get on nodes/proxy).
+      # Enabling collection does not grant additional kubelet permissions.
+      enabled: true
   # if anything else than 'false', the log will not print the ascii logo
   noBanner: false
   # if anything else than 'false', the log will not contain colors
@@ -393,3 +413,53 @@ kedify-observability:
   # Optionally install the opinionated observability stack for Kedify.
   # For all available values, check https://github.com/kedify/charts/blob/main/kedify-observability/values.yaml
   enabled: false
+
+# Helm treats dependencies with a missing condition as enabled. Keep the
+# exporter off for upgrades whose stored values omit the Insights group.
+tags:
+  gpuExporter: false
+
+# Upstream settings for the optional standalone NVIDIA exporter.
+dcgm-exporter:
+  # Internal marker that the exporter received the Kedify parent defaults.
+  kedifyDefaultsVersion: v1
+  # Whole-device observation does not require MIG monitoring or configuration access.
+  extraEnv:
+    - name: NVIDIA_MIG_MONITOR_DEVICES
+      value: ""
+    - name: NVIDIA_MIG_CONFIG_DEVICES
+      value: ""
+  customMetrics: |
+    DCGM_FI_DEV_GPU_UTIL_RATIO, gauge, GPU utilization as a ratio.
+    DCGM_FI_DEV_FB_USED_BYTES, gauge, Used framebuffer memory in bytes.
+    DCGM_FI_DEV_FB_CAPACITY_BYTES, gauge, Total framebuffer capacity in bytes.
+  securityContext:
+    capabilities:
+      add: []
+  serviceMonitor:
+    enabled: false
+  config:
+    sources:
+      kubernetes:
+        pod_uid: true
+  nodeSelector:
+    kubernetes.io/os: linux
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - {key: nvidia.com/gpu.present, operator: In, values: ["true"]}
+              - &excludeOperator {key: nvidia.com/gpu.deploy.dcgm-exporter, operator: NotIn, values: ["true"]}
+              - &excludeDraOperator {key: nvidia.com/gpu.deploy.dcgm-exporter-dra, operator: NotIn, values: ["true"]}
+          - matchExpressions:
+              - {key: kubernetes.azure.com/accelerator, operator: In, values: [nvidia]}
+              - *excludeOperator
+              - *excludeDraOperator
+          - matchExpressions:
+              - {key: cloud.google.com/gke-gpu, operator: In, values: ["true"]}
+              - *excludeOperator
+              - *excludeDraOperator
+  tolerations:
+    - key: nvidia.com/gpu
+      operator: Exists

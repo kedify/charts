@@ -189,7 +189,7 @@ jobs:
         with:
           token: ${{ github.token }}
           linting: "off"
-          dependencies: "kedify,https://kedify.github.io/charts"
+          dependencies: "kedify,https://kedify.github.io/charts;nvidia-dcgm,https://nvidia.github.io/dcgm-exporter/helm-charts"
           charts_dir: "."
           single_chart_path: "./${{ inputs.chart }}/"
       - name: Publish OCI ${{ inputs.chart }} Helm Chart
@@ -406,8 +406,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.milestone_tracker.outputs.merge_commit_sha }}
-      - name: Add Kedify chart repository
-        run: helm repo add kedify https://kedify.github.io/charts --force-update
+      - name: Add Agent dependency repositories
+        run: |
+          helm repo add kedify https://kedify.github.io/charts --force-update
+          helm repo add nvidia-dcgm https://nvidia.github.io/dcgm-exporter/helm-charts --force-update
       - name: Generate air-gapped image digests JSON
         env:
           VERSION: ${{ needs.milestone_tracker.outputs.version }}
