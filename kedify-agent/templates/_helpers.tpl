@@ -138,3 +138,22 @@ CRD installation labels
 {{- $batch := get (.Values.agent.insights | default dict) "batch" | default dict -}}
 {{- and (eq (toString .Values.agent.rbac.readMetrics) "true") (eq (toString $batch.enabled) "true") -}}
 {{- end -}}
+
+{{/* Only a fixed list can use the metrics RoleBindings. The Agent treats
+an empty CSV member as all namespaces and can also discover namespaces by label. */}}
+{{- define "kedify-agent.batchCronJobRole" -}}
+{{- if eq (include "kedify-agent.batchInsightsEnabled" .) "true" -}}
+{{- $labeled := eq (include "kedify-agent.featureEnabled" (list . "recommendationsForLabeledNamespaces")) "true" -}}
+{{- $namespaces := splitList "," (.Values.agent.metricsWatchNamespace | default "") -}}
+{{- if or $labeled (has "" $namespaces) -}}kedify-manager-role{{- else -}}can-read-metrics{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "kedify-agent.batchCronJobRule" -}}
+- apiGroups:
+  - batch
+  resources:
+  - cronjobs
+  verbs:
+  - get
+{{- end -}}

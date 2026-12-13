@@ -552,13 +552,8 @@ rules:
   - watch
   - get
 {{- end }}
-{{- if eq (include "kedify-agent.batchInsightsEnabled" .) "true" }}
-- apiGroups:
-  - batch
-  resources:
-  - cronjobs
-  verbs:
-  - get
+{{- if eq (include "kedify-agent.batchCronJobRole" .) "kedify-manager-role" }}
+{{ include "kedify-agent.batchCronJobRule" . }}
 {{- end }}
 {{- if .Values.agent.rbac.readMetrics }}
 - apiGroups:

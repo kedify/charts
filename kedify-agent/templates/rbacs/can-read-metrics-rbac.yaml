@@ -48,6 +48,9 @@ rules:
   - get
   - list
   - watch
+{{- if eq (include "kedify-agent.batchCronJobRole" .) "can-read-metrics" }}
+{{ include "kedify-agent.batchCronJobRule" . }}
+{{- end }}
 
 # if metricsWatchNamespace is empty => apply the cluster role using ClusterRoleBinding (all namespaces)
 # otherwise use RoleBinding and apply it to only whitelisted namespaces (+add .Release.Namespace implicitly)

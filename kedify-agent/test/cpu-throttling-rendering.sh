@@ -33,24 +33,59 @@ restricted=$(render --set global.features.podResourceProfilesEnabled=false --set
 [[ "$disabled" == *nodes/proxy* && "$disabled" == *pods/resize* ]]
 
 check_batch() {
-  local expected=$1 manifest value
-  shift
-  manifest=$(render "$@")
+  local expected=$1 scope=$2 manifest value
+  shift 2
+  # Read all roles and bindings, including the ones outside agent-rbac.yaml.
+  manifest=$(helm template test "$chart_dir" -n release --values "$chart_dir/test/test-values.yaml" "$@")
   value=$(awk '/name: METRICS_BATCH_INSIGHTS_ENABLED$/ { getline; print $2 }' <<< "$manifest")
   [[ "$value" == "\"$expected\"" ]]
+  if [[ "$scope" == static ]]; then
+    value=$(awk '/name: METRICS_FOR_LABELED_NAMESPACES_ENABLED$/ { getline; print $2 }' <<< "$manifest")
+    [[ "$value" == '"false"' ]]
+  fi
   ruby -ryaml -e '
-    grants = YAML.load_stream(STDIN.read).compact.flat_map do |doc|
-      Array(doc["rules"]).select { |rule| Array(rule["resources"]).include?("cronjobs") }.map do |rule|
+    docs = YAML.load_stream(STDIN.read).compact
+    grants = docs.flat_map do |doc|
+      Array(doc["rules"]).map do |rule|
+        next if (Array(rule["apiGroups"]) & ["batch", "*"]).empty?
+        next if (Array(rule["resources"]) & ["cronjobs", "*"]).empty?
         [doc["kind"], doc.dig("metadata", "name"), rule]
-      end
+      end.compact
+    end
+    role, namespaces = case ARGV.first
+    when "cluster" then ["kedify-manager-role", ["*"]]
+    when "static" then ["can-read-metrics", %w[one release two]]
+    when "none" then [nil, []]
+    else abort "unknown batch scope"
     end
     rule = {"apiGroups" => ["batch"], "resources" => ["cronjobs"], "verbs" => ["get"]}
-    expected = ARGV.first == "true" ? [["ClusterRole", "kedify-manager-role", rule]] : []
+    expected = role ? [["ClusterRole", role, rule]] : []
     abort "unexpected CronJob grants: #{grants.inspect}" unless grants == expected
-  ' "$expected" <<< "$manifest"
+    exit unless role
+    agent = {"kind" => "ServiceAccount", "name" => "kedify-agent", "namespace" => "release"}
+    bound = docs.select { |doc|
+      doc.dig("roleRef", "kind") == "ClusterRole" && doc.dig("roleRef", "name") == role
+    }.map do |binding|
+      abort "unexpected subjects for #{role}" unless binding["subjects"] == [agent]
+      binding["kind"] == "ClusterRoleBinding" ? "*" : binding.dig("metadata", "namespace")
+    end
+    abort "unexpected CronJob bindings: #{bound.inspect}" unless bound.sort == namespaces
+  ' "$scope" <<< "$manifest"
 }
-check_batch false
-check_batch true --set agent.insights.batch.enabled=true
-check_batch false --set agent.insights.batch.enabled=true --set agent.rbac.readMetrics=false
-check_batch false --set-string agent.insights.batch.enabled=false
-check_batch false --set agent.insights=null
+
+batch=(--set agent.insights.batch.enabled=true)
+fixed=(--set agent.features.recommendationsForLabeledNamespaces=false --set global.features.recommendationsForLabeledNamespaces=false)
+selected=(--set 'agent.metricsWatchNamespace=one\,two')
+check_batch false none
+check_batch true cluster "${batch[@]}"
+check_batch false none "${batch[@]}" --set agent.rbac.readMetrics=false
+check_batch false none --set-string agent.insights.batch.enabled=false
+check_batch false none --set agent.insights=null
+check_batch true cluster "${batch[@]}" "${fixed[@]}" --set agent.metricsWatchNamespace=
+check_batch true cluster "${batch[@]}" "${fixed[@]}" --set 'agent.metricsWatchNamespace=one\,'
+check_batch true cluster "${batch[@]}" "${selected[@]}" "${fixed[@]}" --set global.features.recommendationsForLabeledNamespaces=true
+check_batch true cluster "${batch[@]}" "${selected[@]}" "${fixed[@]}" --set agent.features.recommendationsForLabeledNamespaces=true
+check_batch true static "${batch[@]}" "${fixed[@]}" "${selected[@]}"
+check_batch true static "${batch[@]}" "${fixed[@]}" "${selected[@]}" --is-upgrade
+check_batch false none "${fixed[@]}" "${selected[@]}"
+check_batch true none "${batch[@]}" "${fixed[@]}" "${selected[@]}" --set agent.rbac.create=false
