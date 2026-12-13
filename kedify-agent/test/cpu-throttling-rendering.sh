@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
-trap 'echo "CPU throttling render check failed at line $LINENO" >&2' ERR
+fail() {
+  echo "Insights render check failed at line $1" >&2
+  exit 1
+}
+trap 'fail "$LINENO"' ERR
 
 chart_dir="$(cd "$(dirname "$0")/.." && pwd)"
 render() {
@@ -12,25 +16,26 @@ collector_value() {
   awk '/name: METRICS_CPU_THROTTLING_ENABLED$/ { getline; print $2 }'
 }
 
+# Bash 3.2 ignores errexit for a failed [[ ... ]] condition.
 standard=$(render)
-[[ "$(collector_value <<< "$standard")" == '"true"' && "$standard" == *nodes/proxy* ]]
+[[ "$(collector_value <<< "$standard")" == '"true"' && "$standard" == *nodes/proxy* ]] || fail "$LINENO"
 disabled=$(render --set agent.insights.cpuThrottling.enabled=false)
-[[ "$(collector_value <<< "$disabled")" == '"false"' ]]
+[[ "$(collector_value <<< "$disabled")" == '"false"' ]] || fail "$LINENO"
 # Helm --reuse-values can supply an older values tree with no Insights group.
 legacy_tree=$(render --set agent.insights=null)
-[[ "$(collector_value <<< "$legacy_tree")" == '"true"' ]]
+[[ "$(collector_value <<< "$legacy_tree")" == '"true"' ]] || fail "$LINENO"
 string_opt_out=$(render --set-string agent.insights.cpuThrottling.enabled=false)
-[[ "$(collector_value <<< "$string_opt_out")" == '"false"' ]]
+[[ "$(collector_value <<< "$string_opt_out")" == '"false"' ]] || fail "$LINENO"
 preview_opt_out=$(render --set agent.metricsCPUThrottlingEnabled=false)
-[[ "$(collector_value <<< "$preview_opt_out")" == '"false"' ]]
+[[ "$(collector_value <<< "$preview_opt_out")" == '"false"' ]] || fail "$LINENO"
 
 # The collector reuses kubelet access. An upgrade must not regrant access
 # when administrators disable both features that previously supplied it.
 restricted=$(render --set global.features.podResourceProfilesEnabled=false --set agent.features.podResourceProfilesEnabled=false)
-[[ "$(collector_value <<< "$restricted")" == '"true"' ]]
-[[ "$restricted" != *nodes/proxy* && "$restricted" != *pods/resize* ]]
+[[ "$(collector_value <<< "$restricted")" == '"true"' ]] || fail "$LINENO"
+[[ "$restricted" != *nodes/proxy* && "$restricted" != *pods/resize* ]] || fail "$LINENO"
 # Turning off collection must preserve the existing profile permissions.
-[[ "$disabled" == *nodes/proxy* && "$disabled" == *pods/resize* ]]
+[[ "$disabled" == *nodes/proxy* && "$disabled" == *pods/resize* ]] || fail "$LINENO"
 
 check_batch() {
   local expected=$1 scope=$2 manifest value
@@ -38,10 +43,10 @@ check_batch() {
   # Read all roles and bindings, including the ones outside agent-rbac.yaml.
   manifest=$(helm template test "$chart_dir" -n release --values "$chart_dir/test/test-values.yaml" "$@")
   value=$(awk '/name: METRICS_BATCH_INSIGHTS_ENABLED$/ { getline; print $2 }' <<< "$manifest")
-  [[ "$value" == "\"$expected\"" ]]
+  test "$value" = "\"$expected\""
   if [[ "$scope" == static ]]; then
     value=$(awk '/name: METRICS_FOR_LABELED_NAMESPACES_ENABLED$/ { getline; print $2 }' <<< "$manifest")
-    [[ "$value" == '"false"' ]]
+    test "$value" = '"false"'
   fi
   ruby -ryaml -e '
     docs = YAML.load_stream(STDIN.read).compact
