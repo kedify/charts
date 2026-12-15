@@ -85,13 +85,21 @@ spec:
             - /manager
           env:
             {{- $insights := .Values.agent.insights | default dict }}
+            {{- $disabled := include "kedify-agent.insightsDisabled" . }}
+            {{- if kindIs "bool" $insights.enabled }}
+            - name: INSIGHTS_ENABLED
+              value: {{ $insights.enabled | quote }}
+            {{- end }}
+            {{- /* Validate any selected exporter even when the Agent will ignore it. */}}
+            {{- $nvidia := include "kedify-agent.gpuService" . }}
+            {{- if not $disabled }}
             {{- $prom := get $insights "prometheusService" }}
             {{- if and (hasKey $insights "prometheusService") (not (kindIs "string" $prom)) }}{{ fail "agent.insights.prometheusService must be a string in namespace/service:port format" }}{{ end }}
             {{- with (include "kedify-agent.trustedService" (dict "address" $prom "setting" "agent.insights.prometheusService")) }}
             - name: INSIGHTS_RUNTIME_PROMETHEUS_SERVICE
               value: {{ . | quote }}
             {{- end }}
-            {{- with (include "kedify-agent.gpuService" .) }}
+            {{- with $nvidia }}
             - name: INSIGHTS_GPU_DCGM_SERVICE
               value: {{ . | quote }}
             {{- end }}
@@ -99,6 +107,7 @@ spec:
             {{- with (include "kedify-agent.trustedGPUService" $gpu.amdExistingService) }}
             - name: INSIGHTS_GPU_AMD_SERVICE
               value: {{ . | quote }}
+            {{- end }}
             {{- end }}
             - name: KEDIFY_SERVER
               value: {{ .Values.agent.kedifyServer }}
@@ -170,19 +179,15 @@ spec:
             - name: PRA_REQUIRES_ANNOTATED_PODS
               value: {{ $praRequiresAnnotatedPods | quote }}
             {{- end }}
-            {{- if not $recommendationsForLabeledNamespaces }}
+            {{- if and (not $disabled) (not $recommendationsForLabeledNamespaces) }}
             - name: METRICS_FOR_LABELED_NAMESPACES_ENABLED
               value: {{ $recommendationsForLabeledNamespaces | quote }}
             {{- end }}
-            {{- if eq (toString $insights.enabled) "true" }}
-            - name: METRICS_CPU_THROTTLING_ENABLED
-              value: "true"
-            {{- end }}
-            {{- if include "kedify-agent.batchCronJobRole" . }}
+            {{- if and $insights.enabled (not (include "kedify-agent.batchCronJobRole" .)) }}
             - name: METRICS_BATCH_INSIGHTS_ENABLED
-              value: "true"
+              value: "false"
             {{- end }}
-            {{- if $insights.namespaces }}
+            {{- if and $insights.namespaces (not $disabled) }}
             - name: METRICS_USE_WATCH_NAMESPACE_FOR_KEDA
               value: "true"
             {{- end }}

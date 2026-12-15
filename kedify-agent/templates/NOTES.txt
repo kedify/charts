@@ -32,6 +32,14 @@ You have successfully installed the:
  - kedify-observability (kubectl port-forward -nobs svc/grafana 3000:80)
 {{- end}}
 
+{{- if include "kedify-agent.insightsDisabled" . }}
+
+You requested Insights off for all namespaces. This requires a compatible Agent, Proxy and Dashboard API.
+Agent v0.8.5 ignores this setting.
+{{- if index .Subcharts "dcgm-exporter" }}
+DCGM Exporter is still installed. Set dcgm-exporter.enabled=false to remove it.
+{{- end }}
+{{- end }}
 {{- if or .Values.agent.metricsWatchNamespace (not .Values.global.features.recommendationsForLabeledNamespaces) (not .Values.agent.features.recommendationsForLabeledNamespaces) }}
 
 WARNING: agent.metricsWatchNamespace and both recommendationsForLabeledNamespaces settings are deprecated.

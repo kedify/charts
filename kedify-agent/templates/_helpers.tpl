@@ -158,13 +158,24 @@ CRD installation labels
 {{- end -}}
 {{- end -}}
 
+{{/* An omitted preference preserves existing monitoring, including on upgrade. */}}
+{{- define "kedify-agent.insightsDisabled" -}}
+{{- $enabled := (.Values.agent.insights | default dict).enabled -}}
+{{- if not (kindIs "invalid" $enabled) -}}
+  {{- if not (kindIs "bool" $enabled) }}{{ fail "agent.insights.enabled must be true, false or null" }}{{ end -}}
+  {{- if not $enabled }}true{{ end -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "kedify-agent.labeledNamespaces" -}}
 {{- $insights := .Values.agent.insights | default dict -}}
 {{- $include := dig "includeLabeledNamespaces" true $insights -}}
 {{- if not (kindIs "bool" $include) -}}
   {{- fail "agent.insights.includeLabeledNamespaces must be a boolean" -}}
 {{- end -}}
-{{- if $insights.namespaces -}}
+{{- if include "kedify-agent.insightsDisabled" . -}}
+  false
+{{- else if $insights.namespaces -}}
   {{- if and $include (or (not .Values.agent.features.recommendationsForLabeledNamespaces) (not .Values.global.features.recommendationsForLabeledNamespaces)) -}}
     {{- fail "remove both deprecated recommendationsForLabeledNamespaces overrides and set agent.insights.includeLabeledNamespaces instead" -}}
   {{- end -}}
@@ -179,7 +190,7 @@ CRD installation labels
 {{/* The batch collector and its owner check share one opt-in, even with external RBAC. */}}
 {{- define "kedify-agent.batchCronJobRole" -}}
 {{- $insights := .Values.agent.insights | default dict -}}
-{{- if and (eq (toString $insights.enabled) "true") (eq (toString .Values.agent.rbac.readMetrics) "true") -}}
+{{- if and $insights.enabled (eq (toString .Values.agent.rbac.readMetrics) "true") -}}
   {{- /* The Agent splits without trimming. An empty CSV member means all namespaces. */ -}}
   {{- $scope := .Values.agent.metricsWatchNamespace -}}
   {{- if or $insights.namespaces (kindIs "invalid" $scope) -}}

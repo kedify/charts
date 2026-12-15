@@ -164,8 +164,8 @@ agent:
   # -- Deprecated. Use agent.insights.namespaces. To monitor only the listed namespaces, set agent.insights.includeLabeledNamespaces to false.
   metricsWatchNamespace: ""
   insights:
-    # -- Add CPU throttling and batch collection to workload monitoring. Works with default telemetry.
-    enabled: false
+    # -- (bool) Leave unset for existing monitoring. True adds CPU throttling and batch. False stops Insights collection and recommendations in all namespaces.
+    enabled: null
     # -- (list) Monitor these namespaces, for example [orders, billing]. Requires Agent #747. With default telemetry v0.8.5 ignores the list and monitors the release namespace plus any labeled namespaces when label discovery is on.
     namespaces: null
     # -- Include labeled namespaces alongside the list with cluster-wide metrics reads. Set false with a list for list-only monitoring.
@@ -412,7 +412,7 @@ kedify-observability:
   enabled: false
 
 dcgm-exporter:
-  # -- Install NVIDIA DCGM Exporter on GPU nodes and connect the Agent to it. Independent of agent.insights.enabled.
+  # -- Install NVIDIA DCGM Exporter on GPU nodes. The Agent uses it unless Insights is disabled.
   enabled: false
   # Whole-device observation does not require MIG monitoring or configuration access.
   extraEnv:

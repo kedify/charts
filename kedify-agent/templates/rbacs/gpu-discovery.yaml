@@ -1,5 +1,5 @@
 {{- $gpu := get (.Values.agent.insights | default dict) "gpu" | default dict }}
-{{- if eq (toString $gpu.createDiscoveryRole) "true" }}
+{{- if and (not (include "kedify-agent.insightsDisabled" .)) (eq (toString $gpu.createDiscoveryRole) "true") }}
 {{- range $key := list "create" "readPods" "readServices" }}
 {{- if ne (toString (get $.Values.agent.rbac $key)) "true" }}
 {{- fail (printf "GPU discovery Role requires agent.rbac.%s=true" $key) }}

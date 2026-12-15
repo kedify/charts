@@ -38,8 +38,14 @@ agent:
     enabled: true
 ```
 
-This switch defaults to `false`. It preserves telemetry settings and installs
-no exporter. CPU throttling needs existing Pod and Node reads and `get` on
+Leave `agent.insights.enabled` unset or `null` to preserve existing monitoring.
+Set it to `false` to stop Insights collection in **all namespaces**, including
+listed and labeled ones. Once the Agent connects, the Dashboard API stops
+scheduled and on-demand recommendations and hides saved results. Namespace labels
+stay in place. Saved results follow normal retention. Operational telemetry
+and autoscaling continue. This switch installs no exporter.
+
+CPU throttling needs existing Pod and Node reads and `get` on
 `nodes/proxy`. The chart grants that access with `agent.rbac.readPods` and
 either `podResourceProfilesEnabled` or `podResourceAutoscalersEnabled` under
 `global.features` or `agent.features`. Without it the Agent collects no
@@ -68,18 +74,18 @@ agent:
 A namespace selected both ways is monitored once. Set
 `agent.insights.includeLabeledNamespaces: false` with a nonempty list for
 **list-only** monitoring. These settings also apply to ordinary workload
-metrics when `enabled` is false. Control-plane and cluster metrics keep
+metrics when `enabled` is unset. Control-plane and cluster metrics keep
 their existing scope.
 
-**Agent requirement.** The list with default telemetry requires
-[Agent #747](https://github.com/kedify/agent/pull/747). The current v0.8.5
-pin ignores the list with default telemetry and monitors the release namespace
-plus labeled namespaces if label discovery is on.
+**Compatibility.** Disabling Insights requires [Agent #747](https://github.com/kedify/agent/pull/747)
+with a compatible Proxy and Dashboard API. Agent v0.8.5 ignores the switch
+and, with default telemetry, the namespace list. Do not rely on the opt-out
+until these components have been upgraded.
 
 **Permissions.** Label enrollment keeps the chart's default cluster-wide
 metrics reads and namespace edits for the Dashboard. List-only mode uses
 metrics bindings in the listed namespaces and the release namespace.
-With metrics reads enabled, the Insights switch also grants `get` on
+With `enabled: true` and metrics reads enabled, the chart also grants `get` on
 CronJobs in that scope for owner checks. Check other subjects bound to
 `can-read-metrics`. With `agent.rbac.create=false`, supply permissions yourself.
 
@@ -97,7 +103,8 @@ settings for that case until [migration is available](https://github.com/kedify/
 
 ### Optional GPU and JVM sources
 
-These work independently of `agent.insights.enabled`. Use trusted Services
+These work with `enabled: true` or the default. Explicit `false` stops the Agent
+from using them. Use trusted Services
 in `namespace/service:port` format. Clear an address to stop using it.
 
 - For NVIDIA, set `agent.insights.gpu.existingService`, for example
@@ -111,7 +118,8 @@ in `namespace/service:port` format. Clear an address to stop using it.
 
 For clusters without an NVIDIA exporter, install one with
 `dcgm-exporter.enabled=true` and leave `existingService` empty. The Agent
-uses its Service automatically. Set this value to `false` to remove it.
+uses its Service unless Insights is disabled. Set `dcgm-exporter.enabled=false`
+to remove it.
 The exporter needs GPU drivers, the kubelet pod-resources mount and Pod reads.
 A node selector must also match the default GPU affinity. To target a custom
 GPU pool instead, set `dcgm-exporter.affinity=null` and supply a selector such
@@ -124,13 +132,11 @@ Default Agent permissions suffice. On restricted installations,
 and `list` on EndpointSlices in each exporter namespace. This requires
 `create`, `readServices` and `readPods` under `agent.rbac`.
 
-**Versions and upgrades.** Agent v0.8.5 reads the CPU flag but lacks the
-complete counter scan fix. Batch watches with default telemetry require
-[Agent #747](https://github.com/kedify/agent/pull/747). GPU and JVM collection
-also require a newer Agent.
-Use `helm upgrade --reset-then-reuse-values` to load new chart defaults while
-keeping explicit overrides. Plain `--reuse-values` can omit the exporter
-defaults and stop the upgrade.
+**Upgrades.** Reusing saved values keeps an explicit `false`. To restore the
+default, use `helm upgrade --reset-then-reuse-values` with
+`--set agent.insights.enabled=null`, or reapply your full values file with
+`--reset-values` and omit the switch. Plain `--reuse-values` can keep the
+previous setting or omit exporter defaults and stop the upgrade.
 
 ## Optional KPA installation
 
@@ -192,7 +198,7 @@ Agent; dedicated multicluster mode requires the global settings.
 | agent.sharding.pools | list | `[]` | Label-shard pools rendered in the Agent namespace as `kedify-agent-sharding` with a `pools.yaml` entry. Each pool has a name, explicit disjoint namespaces, optional `Rendezvous` or `LoadAware` strategy and `keyLabel`, and shards with unique `id` and `tenantRef` (`namespace/release`). Requires multi-tenant KEDA and KPA features. Create pools before adding SO/SJ resources; the Agent owns the enrollment annotation. |
 | agent.agentStateSecret | object | `{"enabled":false,"name":"kedify-agent-state"}` | Opt-in: keep data the agent writes at runtime (`agent_id`) in a separate Secret that this chart creates empty. The agent then never writes to the 'kedify-agent' credentials Secret, so that Secret can be fully owned by GitOps or SealedSecrets. Exclude the state Secret from such tooling; if its data is wiped, the agent registers again. |
 | agent.metricsWatchNamespace | string | `""` | Deprecated. Use agent.insights.namespaces. To monitor only the listed namespaces, set agent.insights.includeLabeledNamespaces to false. |
-| agent.insights.enabled | bool | `false` | Add CPU throttling and batch collection to workload monitoring. Works with default telemetry. |
+| agent.insights.enabled | bool | `nil` | Leave unset for existing monitoring. True adds CPU throttling and batch. False stops Insights collection and recommendations in all namespaces. |
 | agent.insights.namespaces | list | `nil` | Monitor these namespaces, for example [orders, billing]. Requires Agent #747. With default telemetry v0.8.5 ignores the list and monitors the release namespace plus any labeled namespaces when label discovery is on. |
 | agent.insights.includeLabeledNamespaces | bool | `true` | Include labeled namespaces alongside the list with cluster-wide metrics reads. Set false with a list for list-only monitoring. |
 | agent.insights.prometheusService | string | `""` | Trusted Prometheus Service for JVM and GPU metrics (namespace/service:port). |
@@ -210,7 +216,7 @@ Agent; dedicated multicluster mode requires the global settings.
 | agent.multicluster.localCluster.enabled | bool | `false` | Register the management cluster through a ClusterRegistration. The Agent materializes and rotates its self-contained kubeconfig Secret. The registration can be consumed by dedicated KEDA/KPA mode or the existing Agent DSO/DSJ workflow and grants the Agent identity the required local scaling permissions. |
 | agent.multicluster.localCluster.name | string | `"multicluster-local"` | Human-readable member-cluster identity. This is also the name of the generated ClusterRegistration and kubeconfig Secret. |
 | kpa.enabled | bool | `false` | Install the optional Kedify Pod Autoscaler controller and CRD. The cluster must satisfy the bundled KPA chart’s `kubeVersion` constraint. This controls KPA installation independently from multicluster mode; dedicated mode configures remote reconciliation only when this dependency is enabled. |
-| dcgm-exporter.enabled | bool | `false` | Install NVIDIA DCGM Exporter on GPU nodes and connect the Agent to it. Independent of agent.insights.enabled. |
+| dcgm-exporter.enabled | bool | `false` | Install NVIDIA DCGM Exporter on GPU nodes. The Agent uses it unless Insights is disabled. |
 
 ----------------------------------------------
 Autogenerated from chart metadata using [helm-docs v1.14.2](https://github.com/norwoodj/helm-docs/releases/v1.14.2)

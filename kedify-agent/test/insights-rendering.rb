@@ -35,9 +35,9 @@ def rbac(docs)
 end
 
 # Check both the rule and everyone who receives it, including on upgrade.
-def check_insights(docs, cpu: false, batch: false, scope: nil)
-  raise 'CPU flag' unless env(docs, 'METRICS_CPU_THROTTLING_ENABLED') == (cpu ? ['true'] : [])
-  raise 'batch flag' unless env(docs, 'METRICS_BATCH_INSIGHTS_ENABLED') == (batch ? ['true'] : [])
+def check_insights(docs, enabled: nil, batch: enabled, scope: nil)
+  raise 'Insights flag' unless env(docs, 'INSIGHTS_ENABLED') == (enabled.nil? ? [] : [enabled.to_s])
+  raise 'batch override' unless env(docs, 'METRICS_BATCH_INSIGHTS_ENABLED') == (enabled && !batch ? ['false'] : [])
   raise 'unexpected exporter' unless exporter(docs, 'DaemonSet').empty?
   grants = docs.flat_map do |doc|
     doc.fetch('rules', []).map do |rule|
@@ -65,22 +65,24 @@ off = render
 check_insights(off)
 cleared = 'agent.metricsWatchNamespace=null'
 raise 'cleared CSV changed permissions' unless rbac(render(cleared, upgrade: true)) == rbac(render(upgrade: true))
-check_insights(render(on, cleared, upgrade: true), cpu: true, batch: true, scope: :cluster)
+check_insights(render(on, cleared, upgrade: true), enabled: true, scope: :cluster)
 check_insights(render('agent.insights=null', upgrade: true))
-check_insights(render('agent.kedifyConfiguration.telemetry.kubernetesResources.disabled=false', 'agent.insights.enabled=false'))
-check_insights(render(string: 'agent.insights.enabled=false'))
-check_insights(render(on), cpu: true, batch: true, scope: :cluster)
-check_insights(render(on, *fixed), cpu: true, batch: true, scope: :cluster)
-check_insights(render(on, 'agent.rbac.readMetrics=false'), cpu: true)
-check_insights(render(on, 'agent.rbac.create=false'), cpu: true, batch: true)
+disabled = 'agent.insights.enabled=false'
+check_insights(render('agent.insights.enabled=null', upgrade: true))
+check_insights(render('agent.kedifyConfiguration.telemetry.kubernetesResources.disabled=false', disabled), enabled: false)
+render(string: disabled, failure: 'agent.insights.enabled')
+check_insights(render(on), enabled: true, scope: :cluster)
+check_insights(render(on, *fixed), enabled: true, scope: :cluster)
+check_insights(render(on, 'agent.rbac.readMetrics=false'), enabled: true, batch: false)
+check_insights(render(on, 'agent.rbac.create=false'), enabled: true)
 [false, true].each do |upgrade|
   docs = render(on, *fixed, selected, 'agent.kedifyConfiguration.telemetry.kubernetesResources.disabled=false', upgrade: upgrade)
-  check_insights(docs, cpu: true, batch: true, scope: :fixed)
+  check_insights(docs, enabled: true, scope: :fixed)
   raise 'label discovery enabled' unless env(docs, 'METRICS_FOR_LABELED_NAMESPACES_ENABLED') == ['false']
   raise 'legacy scope changed' unless env(docs, 'METRICS_USE_WATCH_NAMESPACE_FOR_KEDA').empty?
 end
 %w[agent global].each do |source|
-  check_insights(render(on, *fixed, selected, "#{source}.features.recommendationsForLabeledNamespaces=true"), cpu: true, batch: true, scope: :cluster)
+  check_insights(render(on, *fixed, selected, "#{source}.features.recommendationsForLabeledNamespaces=true"), enabled: true, scope: :cluster)
 end
 ['false', 'one\,', 'one\, two'].each { |v| render(on, *fixed, "agent.metricsWatchNamespace=#{v}", failure: 'batch Insights') }
 %w[agent.features.recommendationsForLabeledNamespaces agent.rbac.create].each do |flag|
@@ -90,13 +92,13 @@ end
 names = 'agent.insights.namespaces[0]=one'
 list_only = 'agent.insights.includeLabeledNamespaces=false'
 mixed = render(on, names)
-check_insights(mixed, cpu: true, batch: true, scope: :cluster)
+check_insights(mixed, enabled: true, scope: :cluster)
 raise 'missing explicit namespace' unless env(mixed, 'METRICS_WATCH_NAMESPACE') == ['one']
 raise 'label discovery disabled' unless env(mixed, 'METRICS_FOR_LABELED_NAMESPACES_ENABLED').empty?
 raise 'missing metrics access for labeled namespaces' unless rbac(mixed) == rbac(render(on))
-[false, true].each do |enabled|
-  docs = render(names, list_only, "agent.insights.enabled=#{enabled}", string: 'agent.insights.namespaces[1]=null', upgrade: true)
-  check_insights(docs, cpu: enabled, batch: enabled, scope: enabled ? :fixed : nil)
+[nil, true].each do |enabled|
+  docs = render(names, list_only, "agent.insights.enabled=#{enabled || 'null'}", string: 'agent.insights.namespaces[1]=null', upgrade: true)
+  check_insights(docs, enabled: enabled, scope: enabled ? :fixed : nil)
   raise 'fixed scope' unless env(docs, 'METRICS_USE_WATCH_NAMESPACE_FOR_KEDA') == ['true'] && env(docs, 'METRICS_WATCH_NAMESPACE') == ['one,null']
   raise 'label discovery enabled' unless env(docs, 'METRICS_FOR_LABELED_NAMESPACES_ENABLED') == ['false']
   rules = rbac(docs).flat_map { |d| d.fetch('rules', []) }
@@ -104,7 +106,7 @@ raise 'missing metrics access for labeled namespaces' unless rbac(mixed) == rbac
 end
 render(names, selected, failure: 'agent.metricsWatchNamespace')
 render(names, *fixed, failure: 'recommendationsForLabeledNamespaces')
-check_insights(render(on, names, *fixed, list_only, string: 'agent.insights.namespaces[1]=null'), cpu: true, batch: true, scope: :fixed)
+check_insights(render(on, names, *fixed, list_only, string: 'agent.insights.namespaces[1]=null'), enabled: true, scope: :fixed)
 render(list_only, failure: 'agent.insights.namespaces')
 render(names, string: list_only, failure: 'agent.insights.includeLabeledNamespaces')
 render(json: 'agent.insights.namespaces=[]', failure: 'agent.insights.namespaces')
@@ -120,6 +122,13 @@ existing = 'agent.insights.gpu.existingService=gpu-operator/existing:9400'
 rocm = 'agent.insights.gpu.amdExistingService=amd-gpu/exporter:5000'
 install = 'dcgm-exporter.enabled=true'
 role = 'agent.insights.gpu.createDiscoveryRole=true'
+stopped = render(disabled, names, existing, rocm, role, 'agent.insights.prometheusService=monitoring/prometheus:9090', upgrade: true)
+check_insights(stopped, enabled: false)
+raise 'disabled Insights widened access' unless rbac(stopped) == rbac(render(names, list_only, upgrade: true))
+[dcgm, amd, prom].each { |key| raise "#{key} still wired" unless env(stopped, key).empty? }
+independent = render(disabled, install)
+raise 'exporter lifecycle coupled to Insights' unless exporter(independent, 'DaemonSet').size == 1 && env(independent, dcgm).empty?
+render(disabled, 'dcgm-exporter.enabled=null', failure: 'dcgm-exporter.enabled')
 [dcgm, amd, prom].each { |key| raise "#{key} enabled by default" unless env(off, key).empty? }
 reuse = render(existing, rocm, 'agent.insights.prometheusService=monitoring/prometheus:9090')
 check_insights(reuse)
