@@ -65,10 +65,11 @@ A namespace selected both ways is monitored once. Set
 metrics when `enabled` is unset. Control-plane and cluster metrics keep
 their existing scope.
 
-**Compatibility.** Disabling Insights requires [Agent #747](https://github.com/kedify/agent/pull/747)
-with a compatible Proxy and Dashboard API. Agent v0.8.5 ignores the switch
-and, with default telemetry, the namespace list. Do not rely on the opt-out
-until these components have been upgraded.
+**Compatibility.** Both `true` and `false` require [Agent #747](https://github.com/kedify/agent/pull/747).
+Agent v0.8.5 ignores the switch and, with default telemetry, the namespace list.
+To stop recommendations, also upgrade the [Proxy](https://github.com/kedify/proxy/pull/166)
+and [Dashboard API](https://github.com/kedify/dashboard-api-service/pull/660)
+before disabling Insights.
 
 **Permissions.** Label enrollment keeps the chart's default cluster-wide
 metrics reads and namespace edits for the Dashboard. List-only mode uses

@@ -164,7 +164,7 @@ agent:
   # -- Deprecated. Use agent.insights.namespaces. To monitor only the listed namespaces, set agent.insights.includeLabeledNamespaces to false.
   metricsWatchNamespace: ""
   insights:
-    # -- (bool) Leave unset for existing monitoring. True adds CPU throttling and batch. False stops Insights collection and recommendations in all namespaces.
+    # -- (bool) Leave unset for existing monitoring. True adds CPU throttling and batch. False stops Insights collection and recommendations in all namespaces. Both require Agent #747.
     enabled: null
     # -- (list) Monitor these namespaces, for example [orders, billing]. Requires Agent #747. With default telemetry v0.8.5 ignores the list and monitors the release namespace plus any labeled namespaces when label discovery is on.
     namespaces: null

@@ -77,10 +77,11 @@ A namespace selected both ways is monitored once. Set
 metrics when `enabled` is unset. Control-plane and cluster metrics keep
 their existing scope.
 
-**Compatibility.** Disabling Insights requires [Agent #747](https://github.com/kedify/agent/pull/747)
-with a compatible Proxy and Dashboard API. Agent v0.8.5 ignores the switch
-and, with default telemetry, the namespace list. Do not rely on the opt-out
-until these components have been upgraded.
+**Compatibility.** Both `true` and `false` require [Agent #747](https://github.com/kedify/agent/pull/747).
+Agent v0.8.5 ignores the switch and, with default telemetry, the namespace list.
+To stop recommendations, also upgrade the [Proxy](https://github.com/kedify/proxy/pull/166)
+and [Dashboard API](https://github.com/kedify/dashboard-api-service/pull/660)
+before disabling Insights.
 
 **Permissions.** Label enrollment keeps the chart's default cluster-wide
 metrics reads and namespace edits for the Dashboard. List-only mode uses
@@ -198,7 +199,7 @@ Agent; dedicated multicluster mode requires the global settings.
 | agent.sharding.pools | list | `[]` | Label-shard pools rendered in the Agent namespace as `kedify-agent-sharding` with a `pools.yaml` entry. Each pool has a name, explicit disjoint namespaces, optional `Rendezvous` or `LoadAware` strategy and `keyLabel`, and shards with unique `id` and `tenantRef` (`namespace/release`). Requires multi-tenant KEDA and KPA features. Create pools before adding SO/SJ resources; the Agent owns the enrollment annotation. |
 | agent.agentStateSecret | object | `{"enabled":false,"name":"kedify-agent-state"}` | Opt-in: keep data the agent writes at runtime (`agent_id`) in a separate Secret that this chart creates empty. The agent then never writes to the 'kedify-agent' credentials Secret, so that Secret can be fully owned by GitOps or SealedSecrets. Exclude the state Secret from such tooling; if its data is wiped, the agent registers again. |
 | agent.metricsWatchNamespace | string | `""` | Deprecated. Use agent.insights.namespaces. To monitor only the listed namespaces, set agent.insights.includeLabeledNamespaces to false. |
-| agent.insights.enabled | bool | `nil` | Leave unset for existing monitoring. True adds CPU throttling and batch. False stops Insights collection and recommendations in all namespaces. |
+| agent.insights.enabled | bool | `nil` | Leave unset for existing monitoring. True adds CPU throttling and batch. False stops Insights collection and recommendations in all namespaces. Both require Agent #747. |
 | agent.insights.namespaces | list | `nil` | Monitor these namespaces, for example [orders, billing]. Requires Agent #747. With default telemetry v0.8.5 ignores the list and monitors the release namespace plus any labeled namespaces when label discovery is on. |
 | agent.insights.includeLabeledNamespaces | bool | `true` | Include labeled namespaces alongside the list with cluster-wide metrics reads. Set false with a list for list-only monitoring. |
 | agent.insights.prometheusService | string | `""` | Trusted Prometheus Service for JVM and GPU metrics (namespace/service:port). |
