@@ -167,15 +167,18 @@ CRD installation labels
 {{- end -}}
 {{- end -}}
 
+{{/* Keep the enrollment preference in the Deployment, but omit its grants during opt-out. */}}
 {{- define "kedify-agent.labeledNamespaces" -}}
+{{- and (not (include "kedify-agent.insightsDisabled" .)) (eq (include "kedify-agent.configuredLabels" .) "true") -}}
+{{- end -}}
+
+{{- define "kedify-agent.configuredLabels" -}}
 {{- $insights := .Values.agent.insights | default dict -}}
 {{- $include := dig "includeLabeledNamespaces" true $insights -}}
 {{- if not (kindIs "bool" $include) -}}
   {{- fail "agent.insights.includeLabeledNamespaces must be a boolean" -}}
 {{- end -}}
-{{- if include "kedify-agent.insightsDisabled" . -}}
-  false
-{{- else if $insights.namespaces -}}
+{{- if $insights.namespaces -}}
   {{- if and $include (or (not .Values.agent.features.recommendationsForLabeledNamespaces) (not .Values.global.features.recommendationsForLabeledNamespaces)) -}}
     {{- fail "remove both deprecated recommendationsForLabeledNamespaces overrides and set agent.insights.includeLabeledNamespaces instead" -}}
   {{- end -}}

@@ -68,6 +68,8 @@ raise 'cleared CSV changed permissions' unless rbac(render(cleared, upgrade: tru
 check_insights(render(on, cleared, upgrade: true), enabled: true, scope: :cluster)
 check_insights(render('agent.insights=null', upgrade: true))
 disabled = 'agent.insights.enabled=false'
+legacy_disabled = render(disabled, *fixed, selected, 'agent.rbac.create=false', upgrade: true)
+raise 'legacy label opt-out lost' unless env(legacy_disabled, 'METRICS_FOR_LABELED_NAMESPACES_ENABLED') == ['false']
 check_insights(render('agent.insights.enabled=null', upgrade: true))
 check_insights(render('agent.kedifyConfiguration.telemetry.kubernetesResources.disabled=false', disabled), enabled: false)
 render(string: disabled, failure: 'agent.insights.enabled')

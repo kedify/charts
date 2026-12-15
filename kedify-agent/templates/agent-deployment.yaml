@@ -22,7 +22,7 @@
 {{- $podResourceProfilesDownscaleGuardEnabled := eq (include "kedify-agent.featureEnabled" (list . "podResourceProfilesDownscaleGuardEnabled")) "true" -}}
 {{- $podResourceAutoscalersEnabled := eq (include "kedify-agent.featureEnabled" (list . "podResourceAutoscalersEnabled")) "true" -}}
 {{- $praRequiresAnnotatedPods := eq (include "kedify-agent.featureEnabled" (list . "praRequiresAnnotatedPods")) "true" -}}
-{{- $recommendationsForLabeledNamespaces := eq (include "kedify-agent.labeledNamespaces" .) "true" -}}
+{{- $recommendationsForLabeledNamespaces := eq (include "kedify-agent.configuredLabels" .) "true" -}}
 {{- $kedifyPodAutoscalerEnabled := eq (include "kedify-agent.featureEnabled" (list . "kedifyPodAutoscalerEnabled")) "true" -}}
 {{- $multitenantKEDAEnabled := eq (include "kedify-agent.featureEnabled" (list . "multitenantKEDAEnabled")) "true" -}}
 apiVersion: apps/v1
@@ -179,7 +179,7 @@ spec:
             - name: PRA_REQUIRES_ANNOTATED_PODS
               value: {{ $praRequiresAnnotatedPods | quote }}
             {{- end }}
-            {{- if and (not $disabled) (not $recommendationsForLabeledNamespaces) }}
+            {{- if not $recommendationsForLabeledNamespaces }}
             - name: METRICS_FOR_LABELED_NAMESPACES_ENABLED
               value: {{ $recommendationsForLabeledNamespaces | quote }}
             {{- end }}
