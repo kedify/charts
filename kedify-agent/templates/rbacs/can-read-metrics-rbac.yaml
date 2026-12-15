@@ -53,6 +53,10 @@ rules:
 {{- end }}
 
 {{- $metricsWatchNamespace := include "kedify-agent.metricsNamespaces" . }}
+{{- /* Labeled namespaces can be added after installation. Keep legacy CSV bindings unchanged. */}}
+{{- if and (.Values.agent.insights | default dict).namespaces (eq (include "kedify-agent.labeledNamespaces" .) "true") }}
+  {{- $metricsWatchNamespace = "" }}
+{{- end }}
 
 # if metricsWatchNamespace is empty => apply the cluster role using ClusterRoleBinding (all namespaces)
 # otherwise use RoleBinding and apply it to only whitelisted namespaces (+add .Release.Namespace implicitly)

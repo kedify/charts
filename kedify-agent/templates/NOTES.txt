@@ -35,6 +35,7 @@ You have successfully installed the:
 {{- if or .Values.agent.metricsWatchNamespace (not .Values.global.features.recommendationsForLabeledNamespaces) (not .Values.agent.features.recommendationsForLabeledNamespaces) }}
 
 WARNING: agent.metricsWatchNamespace and both recommendationsForLabeledNamespaces settings are deprecated.
-For a fixed scope, replace them with agent.insights.namespaces. For mixed or all-namespace monitoring,
-keep your current settings until migration is available. See https://github.com/kedify/charts/issues/706
+Use agent.insights.namespaces. Set agent.insights.includeLabeledNamespaces=false for list-only monitoring.
+The new list includes labeled namespaces with cluster-wide metrics reads by default.
+Keep all-namespace settings until migration is available. See https://github.com/kedify/charts/issues/706
 {{- end }}

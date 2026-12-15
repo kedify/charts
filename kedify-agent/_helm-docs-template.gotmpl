@@ -42,8 +42,9 @@ externally, its telemetry settings apply.
 
 ### Monitored namespaces
 
-By default the Agent monitors the release namespace and namespaces selected
-in the Dashboard. To limit workload metrics to an exact list, use
+With default telemetry the Agent monitors the release namespace and namespaces
+selected in the Dashboard. To monitor specific application namespaces **plus**
+any namespace labeled `insights.kedify.io/scrape=true`, use
 
 ```yaml
 agent:
@@ -52,25 +53,35 @@ agent:
     namespaces: [orders, billing]
 ```
 
-The list replaces label discovery for ordinary workload metrics too, even
-when `enabled` is false. Omit it to use labels. An empty list is invalid.
-Control-plane and cluster metrics keep their existing scope.
+A namespace selected both ways is monitored once. Set
+`agent.insights.includeLabeledNamespaces: false` with a nonempty list for
+**list-only** monitoring. These settings also apply to ordinary workload
+metrics when `enabled` is false. Control-plane and cluster metrics keep
+their existing scope.
 
-With metrics reads enabled, the switch grants `get` on CronJobs for owner
-checks. A fixed list uses the existing metrics bindings in the selected
-namespaces and the release namespace. Check other subjects bound to
-`can-read-metrics`. Label discovery and all-namespace mode use cluster-wide
-access. With `agent.rbac.create=false`, supply permissions yourself.
+**Agent requirement.** The list with default telemetry requires
+[Agent #747](https://github.com/kedify/agent/pull/747). The current v0.8.5
+pin ignores the list with default telemetry and monitors the release namespace
+plus labeled namespaces if label discovery is on.
 
-**Deprecated settings.** For a fixed scope, replace `agent.metricsWatchNamespace`
-and both `recommendationsForLabeledNamespaces` flags with the list above.
-Remove the old CSV before setting the list. Without the list, the old settings
-still apply. Kubernetes resource telemetry is required for the CSV to select
-workloads. Both flags default to true. Set both to false to prevent labeled
-namespaces from being added to the CSV. With Kubernetes resource telemetry
-on, both flags off and an empty CSV, the Agent monitors **all namespaces**.
-Keep the legacy settings for mixed or all-namespace collection until
-[migration is available](https://github.com/kedify/charts/issues/706).
+**Permissions.** Label enrollment keeps the chart's default cluster-wide
+metrics reads and namespace edits for the Dashboard. List-only mode uses
+metrics bindings in the listed namespaces and the release namespace.
+With metrics reads enabled, the Insights switch also grants `get` on
+CronJobs in that scope for owner checks. Check other subjects bound to
+`can-read-metrics`. With `agent.rbac.create=false`, supply permissions yourself.
+
+**Migration.** Replace the deprecated `agent.metricsWatchNamespace` CSV and
+both `recommendationsForLabeledNamespaces` flags together. For a fixed scope,
+set `includeLabeledNamespaces: false` in the same upgrade. For a mixed scope,
+review cluster-wide metrics access first. Legacy CSV bindings could leave
+labeled namespaces without enough access.
+
+Without the new list, the legacy settings still work. The CSV selects
+workloads only with Kubernetes resource telemetry enabled. Both flags default
+to true and either enables labels. With that telemetry on, both flags off
+and an empty CSV, the Agent monitors **all namespaces**. Keep the legacy
+settings for that case until [migration is available](https://github.com/kedify/charts/issues/706).
 
 ### Optional GPU and JVM sources
 
@@ -102,9 +113,9 @@ and `list` on EndpointSlices in each exporter namespace. This requires
 `create`, `readServices` and `readPods` under `agent.rbac`.
 
 **Versions and upgrades.** Agent v0.8.5 reads the CPU flag but lacks the
-complete counter scan fix. Batch watches with default telemetry and exact
-namespace selection require [Agent #747](https://github.com/kedify/agent/pull/747).
-GPU and JVM collection also require a newer Agent.
+complete counter scan fix. Batch watches with default telemetry require
+[Agent #747](https://github.com/kedify/agent/pull/747). GPU and JVM collection
+also require a newer Agent.
 Use `helm upgrade --reset-then-reuse-values` to load new chart defaults while
 keeping explicit overrides. Plain `--reuse-values` can omit the exporter
 defaults and stop the upgrade.

@@ -23,7 +23,7 @@ global:
     distributedScaledJobsEnabled: false
     scaleAdaptersEnabled: false
     scalingPoliciesEnabled: true
-    # -- Deprecated. Use agent.insights.namespaces for a fixed list or leave namespace selection to the Dashboard.
+    # -- Deprecated. Use agent.insights.includeLabeledNamespaces with agent.insights.namespaces.
     recommendationsForLabeledNamespaces: true
     multitenantKEDAEnabled: false
     # -- Enable resource metrics collection and Prometheus endpoint discovery for Kedify Pod Autoscaler (KPA).
@@ -161,13 +161,15 @@ agent:
     tag: "v1.36.6"
     repository: ghcr.io/kedify/kubectl
     pullPolicy: Always
-  # -- Deprecated. For a fixed scope, replace this CSV and both recommendationsForLabeledNamespaces settings with agent.insights.namespaces.
+  # -- Deprecated. Use agent.insights.namespaces. To monitor only the listed namespaces, set agent.insights.includeLabeledNamespaces to false.
   metricsWatchNamespace: ""
   insights:
     # -- Add CPU throttling and batch collection to workload monitoring. Works with default telemetry.
     enabled: false
-    # -- (list) Limit workload metrics to these namespaces, even when enabled is false. Omit for Dashboard enrollment. Example [orders, billing].
+    # -- (list) Monitor these namespaces, for example [orders, billing]. Requires Agent #747. With default telemetry v0.8.5 ignores the list and monitors the release namespace plus any labeled namespaces when label discovery is on.
     namespaces: null
+    # -- Include labeled namespaces alongside the list with cluster-wide metrics reads. Set false with a list for list-only monitoring.
+    includeLabeledNamespaces: true
     # -- Trusted Prometheus Service for JVM and GPU metrics (namespace/service:port).
     prometheusService: ""
     gpu:
@@ -210,7 +212,7 @@ agent:
     # through replica field paths.
     scaleAdaptersEnabled: false
     scalingPoliciesEnabled: true
-    # -- Deprecated. Use agent.insights.namespaces for a fixed list or leave namespace selection to the Dashboard.
+    # -- Deprecated. Use agent.insights.includeLabeledNamespaces with agent.insights.namespaces.
     recommendationsForLabeledNamespaces: true
     multitenantKEDAEnabled: false
     # -- Enable resource metrics collection and Prometheus endpoint discovery for Kedify Pod Autoscaler (KPA).

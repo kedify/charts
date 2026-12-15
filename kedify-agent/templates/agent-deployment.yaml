@@ -183,7 +183,7 @@ spec:
               value: "true"
             {{- end }}
             {{- if $insights.namespaces }}
-            - name: METRICS_FIXED_SCOPE
+            - name: METRICS_USE_WATCH_NAMESPACE_FOR_KEDA
               value: "true"
             {{- end }}
             - name: METRICS_WATCH_NAMESPACE

@@ -159,8 +159,21 @@ CRD installation labels
 {{- end -}}
 
 {{- define "kedify-agent.labeledNamespaces" -}}
-{{- $listed := (.Values.agent.insights | default dict).namespaces -}}
-{{- and (not $listed) (eq (include "kedify-agent.featureEnabled" (list . "recommendationsForLabeledNamespaces")) "true") -}}
+{{- $insights := .Values.agent.insights | default dict -}}
+{{- $include := dig "includeLabeledNamespaces" true $insights -}}
+{{- if not (kindIs "bool" $include) -}}
+  {{- fail "agent.insights.includeLabeledNamespaces must be a boolean" -}}
+{{- end -}}
+{{- if $insights.namespaces -}}
+  {{- if or (not .Values.agent.features.recommendationsForLabeledNamespaces) (not .Values.global.features.recommendationsForLabeledNamespaces) -}}
+    {{- fail "remove both deprecated recommendationsForLabeledNamespaces overrides and set agent.insights.includeLabeledNamespaces instead" -}}
+  {{- end -}}
+  {{- $include -}}
+{{- else if not $include -}}
+  {{- fail "agent.insights.includeLabeledNamespaces=false requires a non-empty agent.insights.namespaces list" -}}
+{{- else -}}
+  {{- include "kedify-agent.featureEnabled" (list . "recommendationsForLabeledNamespaces") -}}
+{{- end -}}
 {{- end -}}
 
 {{/* The batch collector and its owner check share one opt-in, even with external RBAC. */}}
