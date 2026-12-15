@@ -138,7 +138,7 @@ CRD installation labels
 {{- define "kedify-agent.metricsNamespaces" -}}
 {{- $names := (.Values.agent.insights | default dict).namespaces -}}
 {{- if kindIs "invalid" $names -}}
-  {{- .Values.agent.metricsWatchNamespace -}}
+  {{- .Values.agent.metricsWatchNamespace | default "" -}}
 {{- else -}}
   {{- if .Values.agent.metricsWatchNamespace -}}
     {{- fail "remove agent.metricsWatchNamespace before setting agent.insights.namespaces" -}}
@@ -165,7 +165,7 @@ CRD installation labels
   {{- fail "agent.insights.includeLabeledNamespaces must be a boolean" -}}
 {{- end -}}
 {{- if $insights.namespaces -}}
-  {{- if or (not .Values.agent.features.recommendationsForLabeledNamespaces) (not .Values.global.features.recommendationsForLabeledNamespaces) -}}
+  {{- if and $include (or (not .Values.agent.features.recommendationsForLabeledNamespaces) (not .Values.global.features.recommendationsForLabeledNamespaces)) -}}
     {{- fail "remove both deprecated recommendationsForLabeledNamespaces overrides and set agent.insights.includeLabeledNamespaces instead" -}}
   {{- end -}}
   {{- $include -}}
@@ -182,7 +182,7 @@ CRD installation labels
 {{- if and (eq (toString $insights.enabled) "true") (eq (toString .Values.agent.rbac.readMetrics) "true") -}}
   {{- /* The Agent splits without trimming. An empty CSV member means all namespaces. */ -}}
   {{- $scope := .Values.agent.metricsWatchNamespace -}}
-  {{- if $insights.namespaces -}}
+  {{- if or $insights.namespaces (kindIs "invalid" $scope) -}}
     {{- $scope = include "kedify-agent.metricsNamespaces" . -}}
   {{- else if or (not (kindIs "string" $scope)) (regexMatch `(^,|,,|,$|\s)` $scope) -}}
     {{- fail "batch Insights requires agent.metricsWatchNamespace to be an empty string or a comma-separated list without spaces or empty entries" -}}

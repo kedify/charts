@@ -63,6 +63,9 @@ fixed = %w[agent.features.recommendationsForLabeledNamespaces=false global.featu
 selected = 'agent.metricsWatchNamespace=one\,null'
 off = render
 check_insights(off)
+cleared = 'agent.metricsWatchNamespace=null'
+raise 'cleared CSV changed permissions' unless rbac(render(cleared, upgrade: true)) == rbac(render(upgrade: true))
+check_insights(render(on, cleared, upgrade: true), cpu: true, batch: true, scope: :cluster)
 check_insights(render('agent.insights=null', upgrade: true))
 check_insights(render('agent.kedifyConfiguration.telemetry.kubernetesResources.disabled=false', 'agent.insights.enabled=false'))
 check_insights(render(string: 'agent.insights.enabled=false'))
@@ -101,6 +104,7 @@ raise 'missing metrics access for labeled namespaces' unless rbac(mixed) == rbac
 end
 render(names, selected, failure: 'agent.metricsWatchNamespace')
 render(names, *fixed, failure: 'recommendationsForLabeledNamespaces')
+check_insights(render(on, names, *fixed, list_only, string: 'agent.insights.namespaces[1]=null'), cpu: true, batch: true, scope: :fixed)
 render(list_only, failure: 'agent.insights.namespaces')
 render(names, string: list_only, failure: 'agent.insights.includeLabeledNamespaces')
 render(json: 'agent.insights.namespaces=[]', failure: 'agent.insights.namespaces')

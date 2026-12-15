@@ -38,4 +38,8 @@ WARNING: agent.metricsWatchNamespace and both recommendationsForLabeledNamespace
 Use agent.insights.namespaces. Set agent.insights.includeLabeledNamespaces=false for list-only monitoring.
 The new list includes labeled namespaces with cluster-wide metrics reads by default.
 Keep all-namespace settings until migration is available. See https://github.com/kedify/charts/issues/706
+{{- else if and (.Values.agent.insights | default dict).namespaces (eq (include "kedify-agent.labeledNamespaces" .) "true") }}
+
+Insights includes labeled namespaces outside the list and uses cluster-wide metrics reads.
+Set agent.insights.includeLabeledNamespaces=false to monitor only the listed namespaces.
 {{- end }}
