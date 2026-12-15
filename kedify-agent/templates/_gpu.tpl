@@ -6,7 +6,7 @@
 {{- $exporter := index .Subcharts "dcgm-exporter" -}}
 {{- with $exporter -}}
   {{- /* A null vendor block or legacy --reuse-values can drop every Kedify subchart default. */ -}}
-  {{- if ne (.Values.kedifyDefaultsVersion | default "") "v1" }}{{ fail "missing Kedify GPU exporter defaults: remove any null dcgm-exporter entry; for upgrades use --reset-then-reuse-values, or --reset-values -f <complete-release-values.yaml>" }}{{ end -}}
+  {{- if ne (.Values.kedifyDefaultsVersion | default "") "v1" }}{{ fail "missing Kedify GPU exporter defaults. Remove any null dcgm-exporter entry and upgrade with --reset-then-reuse-values. To keep the exporter off with --reuse-values, pass --set agent.insights.gpu.installExporter=false" }}{{ end -}}
   {{- if not $install }}{{ fail "standalone GPU exporter requires agent.insights.gpu.installExporter=true" }}{{ end -}}
 {{- end -}}
 {{- if $install -}}

@@ -8,10 +8,11 @@ require 'yaml'
 
 CHART = File.expand_path('..', __dir__)
 
-def render(*settings, failure: nil, chart: CHART)
+def render(*settings, failure: nil, chart: CHART, string: nil)
   args = ['helm', 'template', 'insights-step6', chart, '--namespace', 'insights-step6-gpu',
           '--set', 'agent.createApiKeySecret=false']
   settings.each { |value| args.concat(['--set', value]) }
+  args.concat(['--set-string', string]) if string
   out, err, status = Open3.capture3(*args)
   if failure
     raise "expected #{failure}: #{err}" if status.success? || !err.include?(failure)
@@ -72,6 +73,7 @@ end
   docs = render(setting)
   raise "unexpected GPU installation with #{setting}" unless exporter(docs, 'DaemonSet').empty? && gpu_address(docs).empty?
 end
+render(string: 'agent.insights.gpu.installExporter=false', failure: 'must be a boolean')
 render(install, 'dcgm-exporter=null', failure: 'missing Kedify GPU exporter defaults')
 render('agent.insights=null', 'tags.gpuExporter=true', failure: 'requires agent.insights.gpu.installExporter=true')
 # Helm --reuse-values uses the *previous chart's* values as parent defaults,
@@ -86,7 +88,7 @@ Dir.mktmpdir('insights-step6-helm-upgrade') do |dir|
   prior.delete('dcgm-exporter')
   prior.delete('tags')
   File.write(path, JSON.pretty_generate(prior))
-  render(chart: chart, failure: 'missing Kedify GPU exporter defaults')
+  render(chart: chart, failure: '--set agent.insights.gpu.installExporter=false')
   render(install, chart: chart, failure: 'missing Kedify GPU exporter defaults')
   render(install, 'tags.gpuExporter=false', chart: chart, failure: 'missing Kedify GPU exporter defaults')
   legacy_off = render('agent.insights.gpu.installExporter=false', chart: chart)
@@ -133,14 +135,18 @@ raise 'excess exporter RBAC' unless exporter(installed, 'ClusterRole').first.fet
 custom = render(install, 'dcgm-exporter.fullnameOverride=gpu-observer', 'dcgm-exporter.namespaceOverride=gpu-system', 'dcgm-exporter.service.port=9500', 'dcgm-exporter.config.outputs.prometheus.listen=:9500')
 service = exporter(custom, 'Service').first
 raise 'mismatched exporter address' unless gpu_address(custom) == ["#{service.dig('metadata', 'namespace')}/#{service.dig('metadata', 'name')}:#{service.dig('spec', 'ports').first.fetch('port')}"]
-scoped = render(existing, role, 'agent.rbac.ingressAutoWire=false')
-access = scoped.find { |d| d['kind'] == 'Role' && d.dig('metadata', 'namespace') == 'gpu-operator' }
+restricted = 'agent.rbac.ingressAutoWire=false'
+disabled = render(existing, restricted, string: 'agent.insights.gpu.createDiscoveryRole=false')
+raise 'quoted opt-out granted discovery' unless rbac.call(disabled) == rbac.call(render(restricted))
+render(existing, role, string: 'agent.rbac.readServices=false', failure: 'Role requires')
+scoped = render('agent.insights.gpu.existingService=null/existing:9400', role, restricted)
+access = scoped.find { |d| d['kind'] == 'Role' && d.dig('metadata', 'namespace') == 'null' }
 expected = [{'apiGroups' => [''], 'resources' => ['services'], 'resourceNames' => ['existing'], 'verbs' => ['get']},
             {'apiGroups' => ['discovery.k8s.io'], 'resources' => ['endpointslices'], 'verbs' => ['list']},
             {'apiGroups' => [''], 'resources' => ['pods'], 'verbs' => ['get']}]
 raise 'unexpected discovery permissions' unless access.fetch('rules') == expected
 binding = scoped.find { |d| d['kind'] == 'RoleBinding' && d.dig('metadata', 'name') == access.dig('metadata', 'name') }
-raise 'wrong discovery binding' unless binding.dig('metadata', 'namespace') == 'gpu-operator' && binding.fetch('subjects') == [{'kind' => 'ServiceAccount', 'name' => 'kedify-agent', 'namespace' => 'insights-step6-gpu'}]
+raise 'wrong discovery binding' unless binding.dig('metadata', 'namespace') == 'null' && binding.fetch('subjects') == [{'kind' => 'ServiceAccount', 'name' => 'kedify-agent', 'namespace' => 'insights-step6-gpu'}]
 raise 'numeric namespace prefix' unless gpu_address(render('agent.insights.gpu.existingService=1ns/valid:80')) == ['1ns/valid:80']
 render('agent.insights.gpu.existingService=valid/1bad:80', failure: 'namespace/service:port')
 render(existing, install, failure: 'choose either')
