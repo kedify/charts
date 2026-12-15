@@ -16,211 +16,68 @@
 
 ## Insights
 
-For ordinary workload monitoring, use **Monitored namespaces** in Insights
-or label a namespace `insights.kedify.io/scrape=true`. No extra Helm values
-are needed on a default installation. All `agent.insights` options are off by
-default and leave telemetry enrollment unchanged.
-
-**Version support.** The published v0.8.5 chart predates these settings.
-This draft pins Agent v0.8.5, which reads the CPU flag but lacks a fix for
-incomplete counter evidence. Batch, GPU exporters and Prometheus federation
-need a newer Agent. Wait for a compatible release before relying on these
-signals. Helm can still install an exporter or grant permissions on an older pin.
-
-### Choose the workload namespaces
-
-KEDA resource telemetry is on by default. Its Pod measurements can include
-the installation namespace and monitored namespaces even when Kubernetes
-resource telemetry is off. To select a fixed list of application namespaces,
-enable Kubernetes resource telemetry and turn off **both** label switches.
-
-```yaml
-global:
-  features:
-    recommendationsForLabeledNamespaces: false
-agent:
-  features:
-    recommendationsForLabeledNamespaces: false
-  metricsWatchNamespace: "orders,billing"
-  kedifyConfiguration:
-    telemetry:
-      kubernetesResources:
-        disabled: false
-```
-
-With Kubernetes resource telemetry enabled, either label switch adds
-monitored namespaces to the list. Removing a label cannot exclude an
-explicitly listed namespace. Use a comma-separated list without spaces
-or empty entries. If the list is empty, the Agent uses monitored namespaces
-when label lookup succeeds. With both switches off or if lookup fails, an
-empty list can include all namespaces. This scope does not limit all Agent
-permissions, control-plane measurements or ordinary Job metrics.
-
-If `agent.createKedifyConfiguration=false`, configure telemetry in the existing
-`KedifyConfiguration` under `spec.kedaInstallations[].telemetry`. To stop the
-shared Pod scraper, set `disabled: true` on both `kedaResources` and
-`kubernetesResources` there or in `agent.kedifyConfiguration.telemetry`.
-This also stops KEDA resource measurements.
-
-### Optional measurements
-
-| To collect | Set | Prerequisites |
-| --- | --- | --- |
-| CPU throttling | `agent.insights.cpuThrottling.enabled=true` | Existing Pod and Node reads and `get` on `nodes/proxy`. This adds kubelet requests and grants no extra access. Missing counters can hold CPU limit changes. |
-| Job, CronJob and ScaledJob executions | `agent.insights.batch.enabled=true` | Enable Kubernetes resource telemetry and keep `agent.rbac.readMetrics=true` (default). Label the Pod template with a non-sensitive work class such as `insights.kedify.io/batch-input=pages`. |
-
-Set either option to `false` to stop that collector. Batch watches Jobs in
-scope and filters the Pod watch by label. The batch option with metrics reads
-also grants `get` on CronJobs for owner checks. In the fixed-list example the
-existing `can-read-metrics` RoleBindings cover both listed namespaces and the
-release namespace. Review any extra bindings to that ClusterRole before
-upgrading. With label discovery or all namespaces, the grant is cluster-wide.
-With `agent.rbac.create=false`, provide the read in the selected scope yourself.
-
-### JVM and GPU Insights from Prometheus
-
-Set `agent.insights.prometheusService` to a trusted in-cluster Prometheus Service
-such as `monitoring/prometheus:9090`. Use `namespace/service:port` with a port
-from 1 to 65535. Allow HTTP access to `/federate`. Clear the address to stop
-federation. This setting adds no RBAC and installs no Prometheus server.
-
-Use an existing JVM exporter. Optionally annotate the Pod template with
-`insights.kedify.io/jvm-container: <container-name>` so Insights can identify
-missing JVM evidence. Configure Prometheus recording rules to produce
-`kedify_insights_runtime_sample` for JVM or supplemental GPU metrics. Match the
-units, Pod UID, container and workload revision to your exporter.
-[Recording rule examples](https://github.com/kedify/examples/tree/main/test-data/insights-step6)
-
-### GPU Insights from NVIDIA and AMD exporters
-
-Direct collection is independent of federation. Reuse an existing trusted
-exporter, including one managed by NVIDIA GPU Operator. For example, add just
-the Service address to an already monitored installation.
+Use **Monitored namespaces** in Insights or label a namespace
+`insights.kedify.io/scrape=true` for ordinary workload monitoring.
+To add CPU throttling and batch collection, set one value.
 
 ```yaml
 agent:
   insights:
-    gpu:
-      existingService: gpu-operator/nvidia-dcgm-exporter:9400
+    enabled: true
 ```
 
-For whole AMD GPUs, set `agent.insights.gpu.amdExistingService` to a trusted
-AMD Device Metrics Exporter Service, for example `amd-gpu/exporter:5000`.
-This enables observations only. An existing AMD exporter can run alongside
-an existing or chart-installed NVIDIA exporter. Configure distinct endpoints.
-The optional discovery Role grants read access in each exporter's namespace.
-Set `POD_UUID` and `GPU_UUID` in `GPUConfig.Labels`. In exporter v1.5.1,
-configure a nonempty `GPUConfig.ExtraPodLabels` map to start its Kubernetes
-pod watcher. For example, map `workload_app` to `app.kubernetes.io/name`.
-Grant the **AMD exporter service account** `list` and `watch` on pods across
-all namespaces. Its informer filters requests by `spec.nodeName` but still
-uses the cluster-wide pods endpoint, so a single-namespace Role is insufficient.
-The exporter exposes `workload_app` on its metrics to all scrape consumers.
-The application label may be absent from a pod. Confirm each attributed sample
-has a populated `pod_uuid`. Kedify uses the UID and container for attribution
-and ignores `workload_app`.
-[AMD v1.5.1 watcher configuration](https://github.com/ROCm/device-metrics-exporter/blob/v1.5.1/pkg/exporter/exporter.go#L343-L362) · [Pod informer implementation](https://github.com/ROCm/device-metrics-exporter/blob/v1.5.1/pkg/client/k8s.go#L473-L482)
+This switch defaults to `false`. It preserves telemetry settings and installs
+no exporter. CPU throttling uses existing Pod, Node and `nodes/proxy` access.
+KEDA telemetry can keep Pod measurements running even when Kubernetes resource
+telemetry is off. Disable both telemetry sources to stop the shared Pod scraper.
 
-Export `gpu_gfx_activity`
-(percent), `gpu_used_vram` and `gpu_total_vram` (MiB) with the default metric
-names. Attribution requires a matching `amd.com/gpu` allocation, pod UID,
-container, physical UUID and whole-device partition labels. AMD GPU-hours require
-complete activity and used/total VRAM observations for every allocated whole
-device on every current worker. Missing capacity or a partitioned device holds
-guidance and leaves GPU-hours unknown. The Agent accepts AMD measurements from
-its configured direct exporter Service. KEDR can read trusted normalized rows
-from its configured Prometheus source. [AMD exporter v1.5.1 configuration](https://github.com/ROCm/device-metrics-exporter/blob/v1.5.1/docs/configuration/configmap.md)
+Batch watches require Kubernetes resource telemetry
+(`agent.kedifyConfiguration.telemetry.kubernetesResources.disabled=false`)
+and `agent.rbac.readMetrics=true`. Label the Job, CronJob or ScaledJob Pod
+template with a work class such as `insights.kedify.io/batch-input=pages`.
+For an externally managed `KedifyConfiguration`, enable telemetry there.
 
-Configure the exporter to attach pod UID, container and device
-labels to utilization and framebuffer samples. In the NVIDIA 4.9 chart set
-`config.sources.kubernetes.pod_uid=true`. Legacy exporters supporting pod UID
-require both `DCGM_EXPORTER_KUBERNETES=true` and
-`DCGM_EXPORTER_KUBERNETES_ENABLE_POD_UID=true`, plus a service account token
-and pod read access. If attribution labels are missing, Insights can display
-allocation but holds the device recommendation.
+With metrics reads enabled, the switch grants `get` on CronJobs for owner
+checks even while batch watches are inactive. Label discovery and
+all-namespace mode use cluster-wide access.
+For a fixed scope, set `agent.metricsWatchNamespace: "orders,billing"` and
+turn off `recommendationsForLabeledNamespaces` under both `global.features`
+and `agent.features`. This uses existing metrics bindings in the listed
+namespaces and the release namespace. Check other subjects bound to
+`can-read-metrics`. With `agent.rbac.create=false`, supply permissions yourself.
 
-| Gauge | DCGM Exporter 4.9 | Legacy |
-| --- | --- | --- |
-| Device utilization | `DCGM_FI_DEV_GPU_UTIL_RATIO` (ratio) | `DCGM_FI_DEV_GPU_UTIL` (%) |
-| Framebuffer used | `DCGM_FI_DEV_FB_USED_BYTES` | `DCGM_FI_DEV_FB_USED` (MiB) |
-| Framebuffer capacity | `DCGM_FI_DEV_FB_CAPACITY_BYTES` | `DCGM_FI_DEV_FB_TOTAL` (MiB) |
+### Optional GPU and JVM sources
 
-For two whole NVIDIA Tesla T4 devices or two A100-SXM4-80GB devices of the
-same profile, Insights can propose a one-device canary. A proposal also needs
-independent evidence of workload ownership and demand, plus verified capacity.
-MIG, shared-device and DRA allocations stay held. If a legacy exporter omits
-total framebuffer memory, capacity stays unknown.
+These work independently of `agent.insights.enabled`. Use trusted Services
+in `namespace/service:port` format. Clear an address to stop using it.
 
-The Agent samples up to eight nodes per pass and rotates across eligible nodes.
-It holds collection if the trusted Service spans more than 32 EndpointSlices.
-For larger fleets, select a smaller exporter pool with a dedicated Service.
+- For NVIDIA, set `agent.insights.gpu.existingService`, for example
+  `gpu-operator/nvidia-dcgm-exporter:9400`. Enable Pod UID labels on the exporter.
+- For AMD, set `agent.insights.gpu.amdExistingService`. Enable `POD_UUID` and
+  `GPU_UUID`. AMD exporter v1.5.1 also needs a nonempty `GPUConfig.ExtraPodLabels`
+  map and cluster-wide Pod list and watch access for its own service account.
+- For JVM or supplemental GPU metrics, set `agent.insights.prometheusService`
+  to a Prometheus Service serving [normalized recording rules](https://github.com/kedify/examples/tree/main/test-data/insights-step6)
+  over `/federate`.
 
-Use a Service with a selector for the exporter pods. Those pods must have their
-own IPs (`hostNetwork: false`). Allow the Agent to reach the pods' HTTP metrics
-port, normally 9400. Restrict changes to the Service, EndpointSlices and exporter
-pods to trusted telemetry administrators.
+For clusters without an NVIDIA exporter, install one with
+`dcgm-exporter.enabled=true` and leave `existingService` empty. The Agent
+uses its Service automatically. Set this value to `false` to remove it.
+The exporter needs GPU drivers, the kubelet pod-resources mount and Pod reads.
+Keep the GPU node affinity or supply a GPU node selector. Preserve both MIG
+entries when overriding `dcgm-exporter.extraEnv`.
 
-To install one standalone exporter per eligible GPU node on a cluster without
-an exporter, set `agent.insights.gpu.installExporter=true` and leave `existingService`
-empty. Omit the `dcgm-exporter` key to use the bundled settings. Remove a bare
-`dcgm-exporter:` or explicit null entry before opting in, including on first
-install. Configure exporter overrides under `dcgm-exporter`. To turn off direct
-collection, clear both Service addresses and set `installExporter` and
-`createDiscoveryRole` to `false`. This also removes a chart-installed exporter.
+Direct GPU discovery requires a Service selector and reachable exporter Pod IPs.
+Default Agent permissions suffice. On restricted installations,
+`agent.insights.gpu.createDiscoveryRole=true` grants access to the named Service,
+EndpointSlices and Pods in each exporter namespace. It requires `agent.rbac.create`,
+`readServices` and `readPods`.
 
-The GPU driver and container runtime must already expose devices, and
-kubelet pod-resources must be available. Choose an exporter namespace whose
-Pod Security admission permits the exporter's kubelet `hostPath` mount. The
-chart installs no drivers, GPU Operator or device plugin.
-
-The exporter targets Linux nodes with at least one of these GPU labels:
-
-- NVIDIA `nvidia.com/gpu.present=true`
-- [AKS](https://learn.microsoft.com/en-us/azure/aks/use-labels) `kubernetes.azure.com/accelerator=nvidia`
-- [GKE](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/gpus) `cloud.google.com/gke-gpu=true`
-
-Managed GPU pools may lack the NVIDIA label. Each affinity term excludes nodes
-with either `nvidia.com/gpu.deploy.dcgm-exporter=true` or
-`nvidia.com/gpu.deploy.dcgm-exporter-dra=true`. For a custom GPU label, replace
-the `nodeSelectorTerms` list and retain both exclusions in every term. Helm
-merges `nodeSelector` maps, so an old `nvidia.com/gpu.present` selector also
-restricts all affinity terms. Remove the old selector from your release values
-and upgrade with `--reset-values -f <complete-release-values.yaml>` to apply
-the desired configuration. Setting the old key to YAML `null` can render a
-null-valued selector in the exporter DaemonSet.
-
-Check for exporters installed outside the Operator, and narrow the selector to
-standalone pools. The default toleration matches `nvidia.com/gpu`. Configure
-tolerations and runtime class for your pool. The exporter service account can
-read pods for UID attribution. The bundled exporter sets
-`NVIDIA_MIG_MONITOR_DEVICES` and `NVIDIA_MIG_CONFIG_DEVICES` to empty strings
-for whole-device observation without `SYS_ADMIN`. When overriding the upstream
-`extraEnv` list, retain both entries so the runtime can start the exporter.
-Direct collection requires neither Prometheus nor a ServiceMonitor.
-
-The default Agent RBAC includes discovery access. If you have disabled
-`agent.rbac.ingressAutoWire`, check the Agent's existing permissions. It needs
-`get` on the named Service, `list` on EndpointSlices and `get` on Pods in the
-exporter namespace. Alternatively set
-`agent.insights.gpu.createDiscoveryRole=true` to install this namespaced Role
-and binding. This requires `agent.rbac.create`, `readPods` and `readServices`.
-The exporter namespace must exist before Helm installs namespaced resources.
-
-### Upgrading from an older chart
-
-Use `helm upgrade <release> <chart> --reset-then-reuse-values` to pick up the
-new defaults and reapply stored overrides. On older Helm versions use
-`--reset-values -f <complete-release-values.yaml>` with all intended settings.
-Plain `--reuse-values` from a pre-GPU release drops the exporter defaults.
-Helm then selects the dependency even without an opt-in, so the chart stops
-the upgrade. To keep the exporter off with that option, pass
-`--set agent.insights.gpu.installExporter=false`.
-
-For users of an earlier preview, `--reuse-values` can retain its default-on
-CPU setting. Set `agent.insights.cpuThrottling.enabled=false` to opt out.
-Move any old `agent.metricsCPUThrottlingEnabled` override to the new key.
-An old `false` still takes precedence while present. Move an intentional
-`dcgm-exporter.enabled` opt-in to `agent.insights.gpu.installExporter`.
+**Versions and upgrades.** Agent v0.8.5 reads the CPU flag but lacks the
+complete counter scan fix. Batch, GPU and JVM collection require a newer Agent.
+Use `helm upgrade --reset-then-reuse-values` to load new chart defaults while
+keeping explicit overrides. Plain `--reuse-values` can omit the exporter
+defaults and stop the upgrade.
 
 ## Optional KPA installation
 

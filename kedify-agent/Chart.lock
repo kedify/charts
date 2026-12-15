@@ -23,5 +23,5 @@ dependencies:
 - name: kedify-observability
   repository: oci://ghcr.io/kedify/charts
   version: 0.0.4
-digest: sha256:f5302d09d50fe8081ea8141a2c07580e49f999d5475e4bc3c26b51bb30bb3f33
-generated: "2026-12-15T19:05:07.67998+01:00"
+digest: sha256:40acfa5d6d6471df7d4b8d88ad0298d41b123d7e527757d01c277bcfffbba135
+generated: "2026-12-15T19:06:24.649426+01:00"

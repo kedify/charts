@@ -134,10 +134,10 @@ CRD installation labels
 {{- end -}}
 {{- end -}}
 
-{{- define "kedify-agent.batchInsightsEnabled" -}}
-{{- $batch := get (.Values.agent.insights | default dict) "batch" | default dict -}}
-{{- $enabled := and (eq (toString .Values.agent.rbac.readMetrics) "true") (eq (toString $batch.enabled) "true") -}}
-{{- if $enabled -}}
+{{/* The batch collector and its owner check share one opt-in, even with external RBAC. */}}
+{{- define "kedify-agent.batchCronJobRole" -}}
+{{- $insights := .Values.agent.insights | default dict -}}
+{{- if and (eq (toString $insights.enabled) "true") (eq (toString .Values.agent.rbac.readMetrics) "true") -}}
   {{- /* The Agent splits without trimming. An empty CSV member means all namespaces. */ -}}
   {{- $scope := .Values.agent.metricsWatchNamespace -}}
   {{- if or (not (kindIs "string" $scope)) (regexMatch `(^,|,,|,$|\s)` $scope) -}}
@@ -149,23 +149,14 @@ CRD installation labels
       {{- fail "batch Insights requires unquoted booleans for agent.rbac.create and both recommendationsForLabeledNamespaces settings" -}}
     {{- end -}}
   {{- end -}}
-{{- end -}}
-{{- $enabled -}}
-{{- end -}}
-
-{{/* Only a fixed list can use the metrics RoleBindings. */}}
-{{- define "kedify-agent.batchCronJobRole" -}}
-{{- if eq (include "kedify-agent.batchInsightsEnabled" .) "true" -}}
-{{- $labeled := eq (include "kedify-agent.featureEnabled" (list . "recommendationsForLabeledNamespaces")) "true" -}}
-{{- if or $labeled (not .Values.agent.metricsWatchNamespace) -}}kedify-manager-role{{- else -}}can-read-metrics{{- end -}}
+  {{- /* Only a fixed list can use the existing namespaced metrics bindings. */ -}}
+  {{- $labeled := eq (include "kedify-agent.featureEnabled" (list . "recommendationsForLabeledNamespaces")) "true" -}}
+  {{- if or $labeled (not $scope) -}}kedify-manager-role{{- else -}}can-read-metrics{{- end -}}
 {{- end -}}
 {{- end -}}
 
 {{- define "kedify-agent.batchCronJobRule" -}}
-- apiGroups:
-  - batch
-  resources:
-  - cronjobs
-  verbs:
-  - get
+- apiGroups: ["batch"]
+  resources: ["cronjobs"]
+  verbs: ["get"]
 {{- end -}}

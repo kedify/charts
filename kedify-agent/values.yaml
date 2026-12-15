@@ -163,24 +163,17 @@ agent:
     pullPolicy: Always
   # -- Comma-separated workload namespaces without spaces. Label discovery adds monitored namespaces by default. With both recommendationsForLabeledNamespaces switches off, an empty list selects all.
   metricsWatchNamespace: ""
-  # Optional signals never change telemetry enrollment. See the README for Agent version requirements.
   insights:
-    cpuThrottling:
-      # -- Collect CPU throttling during Pod measurements. Requires existing Pod and Node reads and get on nodes/proxy.
-      enabled: false
-    batch:
-      # -- Watch opted-in batch executions with Kubernetes resource telemetry and agent.rbac.readMetrics. Adds get on CronJobs for owner verification.
-      enabled: false
-    # -- Trusted Prometheus federation Service for normalized JVM and supplemental GPU observations in namespace/service:port format. Empty disables federation.
+    # -- Collect CPU throttling and batch executions within the existing telemetry scope. Batch needs Kubernetes resource telemetry and agent.rbac.readMetrics.
+    enabled: false
+    # -- Trusted Prometheus Service for JVM and GPU metrics (namespace/service:port).
     prometheusService: ""
     gpu:
-      # -- Trusted NVIDIA DCGM Exporter Service in namespace/service:port format. Leave empty when installing the exporter.
+      # -- Existing NVIDIA DCGM Exporter Service (namespace/service:port). Leave empty when dcgm-exporter.enabled is true.
       existingService: ""
-      # -- Trusted AMD Device Metrics Exporter Service in namespace/service:port format for whole-device observations.
+      # -- Existing AMD Device Metrics Exporter Service (namespace/service:port).
       amdExistingService: ""
-      # -- Install the standalone NVIDIA DCGM exporter instead of using existingService.
-      installExporter: false
-      # -- Grant discovery in each exporter namespace for restricted installations. Requires agent.rbac.create, readServices and readPods.
+      # -- Grant the Agent discovery access in each exporter namespace on restricted installations.
       createDiscoveryRole: false
   # if anything else than 'false', the log will not print the ascii logo
   noBanner: false
@@ -413,15 +406,9 @@ kedify-observability:
   # For all available values, check https://github.com/kedify/charts/blob/main/kedify-observability/values.yaml
   enabled: false
 
-# Helm treats dependencies with a missing condition as enabled. Keep the
-# exporter off for upgrades whose stored values omit the Insights group.
-tags:
-  gpuExporter: false
-
-# Upstream settings for the optional standalone NVIDIA exporter.
 dcgm-exporter:
-  # Internal marker that the exporter received the Kedify parent defaults.
-  kedifyDefaultsVersion: v1
+  # -- Install NVIDIA DCGM Exporter on GPU nodes and connect the Agent to it. Independent of agent.insights.enabled.
+  enabled: false
   # Whole-device observation does not require MIG monitoring or configuration access.
   extraEnv:
     - name: NVIDIA_MIG_MONITOR_DEVICES

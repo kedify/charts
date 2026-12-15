@@ -174,15 +174,12 @@ spec:
             - name: METRICS_FOR_LABELED_NAMESPACES_ENABLED
               value: {{ $recommendationsForLabeledNamespaces | quote }}
             {{- end }}
-            {{- if eq (include "kedify-agent.batchInsightsEnabled" .) "true" }}
-            - name: METRICS_BATCH_INSIGHTS_ENABLED
+            {{- if eq (toString $insights.enabled) "true" }}
+            - name: METRICS_CPU_THROTTLING_ENABLED
               value: "true"
             {{- end }}
-            {{- /* An earlier preview's explicit false still vetoes a reused opt-in. */}}
-            {{- $cpu := get $insights "cpuThrottling" | default dict }}
-            {{- $preview := dig "metricsCPUThrottlingEnabled" true .Values.agent }}
-            {{- if and (eq (toString $cpu.enabled) "true") (eq (toString $preview) "true") }}
-            - name: METRICS_CPU_THROTTLING_ENABLED
+            {{- if include "kedify-agent.batchCronJobRole" . }}
+            - name: METRICS_BATCH_INSIGHTS_ENABLED
               value: "true"
             {{- end }}
             - name: METRICS_WATCH_NAMESPACE
