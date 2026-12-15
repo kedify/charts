@@ -31,3 +31,10 @@ You have successfully installed the:
 {{- if (or ((.Values.kedifyObservability).enabled) (and (index .Values "kedify-observability") (index .Values "kedify-observability").enabled)) }}
  - kedify-observability (kubectl port-forward -nobs svc/grafana 3000:80)
 {{- end}}
+
+{{- if or .Values.agent.metricsWatchNamespace (not .Values.global.features.recommendationsForLabeledNamespaces) (not .Values.agent.features.recommendationsForLabeledNamespaces) }}
+
+WARNING: agent.metricsWatchNamespace and both recommendationsForLabeledNamespaces settings are deprecated.
+For a fixed scope, replace them with agent.insights.namespaces. For mixed or all-namespace monitoring,
+keep your current settings until migration is available. See https://github.com/kedify/charts/issues/706
+{{- end }}

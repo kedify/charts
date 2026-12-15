@@ -23,6 +23,7 @@ global:
     distributedScaledJobsEnabled: false
     scaleAdaptersEnabled: false
     scalingPoliciesEnabled: true
+    # -- Deprecated. Use agent.insights.namespaces for a fixed list or leave namespace selection to the Dashboard.
     recommendationsForLabeledNamespaces: true
     multitenantKEDAEnabled: false
     # -- Enable resource metrics collection and Prometheus endpoint discovery for Kedify Pod Autoscaler (KPA).
@@ -149,7 +150,6 @@ agent:
         disabled: false
       kubernetesResources:
         interval: 30
-        # -- Set to false for Kubernetes resource telemetry, including batch watches. KEDA resource telemetry runs separately.
         disabled: true
   image:
     tag: "v0.8.5"
@@ -161,11 +161,13 @@ agent:
     tag: "v1.36.6"
     repository: ghcr.io/kedify/kubectl
     pullPolicy: Always
-  # -- Comma-separated workload namespaces without spaces. Label discovery adds monitored namespaces by default. With both recommendationsForLabeledNamespaces switches off, an empty list selects all.
+  # -- Deprecated. For a fixed scope, replace this CSV and both recommendationsForLabeledNamespaces settings with agent.insights.namespaces.
   metricsWatchNamespace: ""
   insights:
-    # -- Collect CPU throttling and batch executions within the existing telemetry scope. Batch needs Kubernetes resource telemetry and agent.rbac.readMetrics.
+    # -- Add CPU throttling and batch collection to workload monitoring. Works with default telemetry.
     enabled: false
+    # -- (list) Limit workload metrics to these namespaces, even when enabled is false. Omit for Dashboard enrollment. Example [orders, billing].
+    namespaces: null
     # -- Trusted Prometheus Service for JVM and GPU metrics (namespace/service:port).
     prometheusService: ""
     gpu:
@@ -208,6 +210,7 @@ agent:
     # through replica field paths.
     scaleAdaptersEnabled: false
     scalingPoliciesEnabled: true
+    # -- Deprecated. Use agent.insights.namespaces for a fixed list or leave namespace selection to the Dashboard.
     recommendationsForLabeledNamespaces: true
     multitenantKEDAEnabled: false
     # -- Enable resource metrics collection and Prometheus endpoint discovery for Kedify Pod Autoscaler (KPA).

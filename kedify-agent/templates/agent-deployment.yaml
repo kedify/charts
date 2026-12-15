@@ -22,7 +22,7 @@
 {{- $podResourceProfilesDownscaleGuardEnabled := eq (include "kedify-agent.featureEnabled" (list . "podResourceProfilesDownscaleGuardEnabled")) "true" -}}
 {{- $podResourceAutoscalersEnabled := eq (include "kedify-agent.featureEnabled" (list . "podResourceAutoscalersEnabled")) "true" -}}
 {{- $praRequiresAnnotatedPods := eq (include "kedify-agent.featureEnabled" (list . "praRequiresAnnotatedPods")) "true" -}}
-{{- $recommendationsForLabeledNamespaces := eq (include "kedify-agent.featureEnabled" (list . "recommendationsForLabeledNamespaces")) "true" -}}
+{{- $recommendationsForLabeledNamespaces := eq (include "kedify-agent.labeledNamespaces" .) "true" -}}
 {{- $kedifyPodAutoscalerEnabled := eq (include "kedify-agent.featureEnabled" (list . "kedifyPodAutoscalerEnabled")) "true" -}}
 {{- $multitenantKEDAEnabled := eq (include "kedify-agent.featureEnabled" (list . "multitenantKEDAEnabled")) "true" -}}
 apiVersion: apps/v1
@@ -182,8 +182,12 @@ spec:
             - name: METRICS_BATCH_INSIGHTS_ENABLED
               value: "true"
             {{- end }}
+            {{- if $insights.namespaces }}
+            - name: METRICS_FIXED_SCOPE
+              value: "true"
+            {{- end }}
             - name: METRICS_WATCH_NAMESPACE
-              value: {{ .Values.agent.metricsWatchNamespace | quote }}
+              value: {{ include "kedify-agent.metricsNamespaces" . | quote }}
             - name: RBAC_READ_NODES
               value: {{ .Values.agent.rbac.readNodes | quote }}
             - name: RBAC_READ_PODS

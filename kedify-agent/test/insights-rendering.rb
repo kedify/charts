@@ -5,11 +5,12 @@ require 'yaml'
 CHART = File.expand_path('..', __dir__)
 AGENT = {'kind' => 'ServiceAccount', 'name' => 'kedify-agent', 'namespace' => 'release'}
 
-def render(*settings, failure: nil, string: nil, upgrade: false)
+def render(*settings, failure: nil, string: nil, json: nil, upgrade: false)
   args = ['helm', 'template', 'test', CHART, '-n', 'release', '--set', 'agent.createApiKeySecret=false']
   args << '--is-upgrade' if upgrade
   settings.each { |value| args.concat(['--set', value]) }
   args.concat(['--set-string', string]) if string
+  args.concat(['--set-json', json]) if json
   out, err, status = Open3.capture3(*args)
   if failure
     raise "expected #{failure}: #{err}" if status.success? || !err.include?(failure)
@@ -73,6 +74,7 @@ check_insights(render(on, 'agent.rbac.create=false'), cpu: true, batch: true)
   docs = render(on, *fixed, selected, 'agent.kedifyConfiguration.telemetry.kubernetesResources.disabled=false', upgrade: upgrade)
   check_insights(docs, cpu: true, batch: true, scope: :fixed)
   raise 'label discovery enabled' unless env(docs, 'METRICS_FOR_LABELED_NAMESPACES_ENABLED') == ['false']
+  raise 'legacy scope changed' unless env(docs, 'METRICS_FIXED_SCOPE').empty?
 end
 %w[agent global].each do |source|
   check_insights(render(on, *fixed, selected, "#{source}.features.recommendationsForLabeledNamespaces=true"), cpu: true, batch: true, scope: :cluster)
@@ -81,6 +83,20 @@ end
 %w[agent.features.recommendationsForLabeledNamespaces agent.rbac.create].each do |flag|
   render(on, *fixed, selected, string: "#{flag}=false", failure: 'batch Insights')
 end
+# A fixed list replaces label discovery even with the default telemetry settings.
+names = 'agent.insights.namespaces[0]=one'
+[false, true].each do |enabled|
+  docs = render(names, "agent.insights.enabled=#{enabled}", string: 'agent.insights.namespaces[1]=null', upgrade: true)
+  check_insights(docs, cpu: enabled, batch: enabled, scope: enabled ? :fixed : nil)
+  raise 'fixed scope' unless env(docs, 'METRICS_FIXED_SCOPE') == ['true'] && env(docs, 'METRICS_WATCH_NAMESPACE') == ['one,null']
+  raise 'label discovery enabled' unless env(docs, 'METRICS_FOR_LABELED_NAMESPACES_ENABLED') == ['false']
+  rules = rbac(docs).flat_map { |d| d.fetch('rules', []) }
+  raise 'unexpected namespace writes' if rules.any? { |r| Array(r['resources']).include?('namespaces') && (r['verbs'] & %w[update patch]).any? }
+end
+render(names, selected, failure: 'agent.metricsWatchNamespace')
+render(json: 'agent.insights.namespaces=[]', failure: 'agent.insights.namespaces')
+%w[one false {one,} {one,BAD} {one,one}].each { |v| render("agent.insights.namespaces=#{v}", failure: 'agent.insights.namespaces') }
+
 restricted = render(on, 'global.features.podResourceProfilesEnabled=false', 'agent.features.podResourceProfilesEnabled=false')
 raise 'unexpected kubelet or resize grant' if rbac(restricted).to_s.match?(%r{nodes/proxy|pods/resize})
 

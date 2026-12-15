@@ -44,23 +44,45 @@ no exporter. CPU throttling needs existing Pod and Node reads and `get` on
 either `podResourceProfilesEnabled` or `podResourceAutoscalersEnabled` under
 `global.features` or `agent.features`. Without it the Agent collects no
 throttling counters.
-KEDA telemetry can keep Pod measurements running even when Kubernetes resource
-telemetry is off. Disable both telemetry sources to stop the shared Pod scraper.
 
-Batch watches require Kubernetes resource telemetry
-(`agent.kedifyConfiguration.telemetry.kubernetesResources.disabled=false`)
-and `agent.rbac.readMetrics=true`. Label the Job, CronJob or ScaledJob Pod
-template with a work class such as `insights.kedify.io/batch-input=pages`.
-For an externally managed `KedifyConfiguration`, enable telemetry there.
+Batch watches need `agent.rbac.readMetrics` (on by default). Label the Job,
+CronJob or ScaledJob Pod template with a work class such as
+`insights.kedify.io/batch-input=pages`. Both collectors use the shared Pod
+scraper. KEDA resource telemetry is enough. Disabling both KEDA and Kubernetes
+resource telemetry stops the scraper. If you manage `KedifyConfiguration`
+externally, its telemetry settings apply.
+
+### Monitored namespaces
+
+By default the Agent monitors the release namespace and namespaces selected
+in the Dashboard. To limit workload metrics to an exact list, use
+
+```yaml
+agent:
+  insights:
+    enabled: true
+    namespaces: [orders, billing]
+```
+
+The list replaces label discovery for ordinary workload metrics too, even
+when `enabled` is false. Omit it to use labels. An empty list is invalid.
+Control-plane and cluster metrics keep their existing scope.
 
 With metrics reads enabled, the switch grants `get` on CronJobs for owner
-checks even while batch watches are inactive. Label discovery and
-all-namespace mode use cluster-wide access.
-For a fixed scope, set `agent.metricsWatchNamespace: "orders,billing"` and
-turn off `recommendationsForLabeledNamespaces` under both `global.features`
-and `agent.features`. This uses existing metrics bindings in the listed
+checks. A fixed list uses the existing metrics bindings in the selected
 namespaces and the release namespace. Check other subjects bound to
-`can-read-metrics`. With `agent.rbac.create=false`, supply permissions yourself.
+`can-read-metrics`. Label discovery and all-namespace mode use cluster-wide
+access. With `agent.rbac.create=false`, supply permissions yourself.
+
+**Deprecated settings.** For a fixed scope, replace `agent.metricsWatchNamespace`
+and both `recommendationsForLabeledNamespaces` flags with the list above.
+Remove the old CSV before setting the list. Without the list, the old settings
+still apply. Kubernetes resource telemetry is required for the CSV to select
+workloads. Both flags default to true. Set both to false to prevent labeled
+namespaces from being added to the CSV. With Kubernetes resource telemetry
+on, both flags off and an empty CSV, the Agent monitors **all namespaces**.
+Keep the legacy settings for mixed or all-namespace collection until
+[migration is available](https://github.com/kedify/charts/issues/706).
 
 ### Optional GPU and JVM sources
 
@@ -92,7 +114,9 @@ and `list` on EndpointSlices in each exporter namespace. This requires
 `create`, `readServices` and `readPods` under `agent.rbac`.
 
 **Versions and upgrades.** Agent v0.8.5 reads the CPU flag but lacks the
-complete counter scan fix. Batch, GPU and JVM collection require a newer Agent.
+complete counter scan fix. Batch watches with default telemetry and exact
+namespace selection require [Agent #747](https://github.com/kedify/agent/pull/747).
+GPU and JVM collection also require a newer Agent.
 Use `helm upgrade --reset-then-reuse-values` to load new chart defaults while
 keeping explicit overrides. Plain `--reuse-values` can omit the exporter
 defaults and stop the upgrade.
@@ -151,13 +175,14 @@ Agent; dedicated multicluster mode requires the global settings.
 | global.features.multicluster.vClusterDiscoveryEnabled | bool | `false` | Discover shared-node vClusters, install the live KEDA/KPA CRDs, and materialize ClusterRegistrations from native kubeconfig Secrets. Grants cluster-wide read access to Secrets and Services and read-only access to the required source CRDs. |
 | global.features.distributedScaledObjectsEnabled | bool | `false` | Deprecated: use multicluster.enabled. Enables only the DistributedScaledObject controller during the compatibility period. |
 | global.features.distributedScaledJobsEnabled | bool | `false` | Deprecated: use multicluster.enabled. Enables only the DistributedScaledJob controller and KEDA raw metrics gRPC during the compatibility period. |
+| global.features.recommendationsForLabeledNamespaces | bool | `true` | Deprecated. Use agent.insights.namespaces for a fixed list or leave namespace selection to the Dashboard. |
 | global.features.kedifyPodAutoscalerEnabled | bool | `false` | Enable resource metrics collection and Prometheus endpoint discovery for Kedify Pod Autoscaler (KPA). KPA can be installed separately; leave disabled when its CRD/controller is not present |
 | agent.sharding | object | `{"pools":[]}` | Label-shard pools assigned by this Agent. Requires multitenant KEDA and KPA features. Each tenantRef names a separately installed, selector-capable tenant KEDA/KPA pair; the bundled KEDA dependency remains the ordinary, unsharded default installation. Pools are additions-only after enrollment; create them before adding SO/SJ resources. |
 | agent.sharding.pools | list | `[]` | Label-shard pools rendered in the Agent namespace as `kedify-agent-sharding` with a `pools.yaml` entry. Each pool has a name, explicit disjoint namespaces, optional `Rendezvous` or `LoadAware` strategy and `keyLabel`, and shards with unique `id` and `tenantRef` (`namespace/release`). Requires multi-tenant KEDA and KPA features. Create pools before adding SO/SJ resources; the Agent owns the enrollment annotation. |
 | agent.agentStateSecret | object | `{"enabled":false,"name":"kedify-agent-state"}` | Opt-in: keep data the agent writes at runtime (`agent_id`) in a separate Secret that this chart creates empty. The agent then never writes to the 'kedify-agent' credentials Secret, so that Secret can be fully owned by GitOps or SealedSecrets. Exclude the state Secret from such tooling; if its data is wiped, the agent registers again. |
-| agent.kedifyConfiguration.telemetry.kubernetesResources.disabled | bool | `true` | Set to false for Kubernetes resource telemetry, including batch watches. KEDA resource telemetry runs separately. |
-| agent.metricsWatchNamespace | string | `""` | Comma-separated workload namespaces without spaces. Label discovery adds monitored namespaces by default. With both recommendationsForLabeledNamespaces switches off, an empty list selects all. |
-| agent.insights.enabled | bool | `false` | Collect CPU throttling and batch executions within the existing telemetry scope. Batch needs Kubernetes resource telemetry and agent.rbac.readMetrics. |
+| agent.metricsWatchNamespace | string | `""` | Deprecated. For a fixed scope, replace this CSV and both recommendationsForLabeledNamespaces settings with agent.insights.namespaces. |
+| agent.insights.enabled | bool | `false` | Add CPU throttling and batch collection to workload monitoring. Works with default telemetry. |
+| agent.insights.namespaces | list | `nil` | Limit workload metrics to these namespaces, even when enabled is false. Omit for Dashboard enrollment. Example [orders, billing]. |
 | agent.insights.prometheusService | string | `""` | Trusted Prometheus Service for JVM and GPU metrics (namespace/service:port). |
 | agent.insights.gpu.existingService | string | `""` | Existing NVIDIA DCGM Exporter Service (namespace/service:port). Leave empty when dcgm-exporter.enabled is true. |
 | agent.insights.gpu.amdExistingService | string | `""` | Existing AMD Device Metrics Exporter Service (namespace/service:port). |
@@ -168,6 +193,7 @@ Agent; dedicated multicluster mode requires the global settings.
 | agent.features.distributedScaledObjectsEnabled | bool | `false` | Deprecated: use multicluster.enabled. Enables only the DistributedScaledObject controller during the compatibility period. |
 | agent.features.distributedScaledJobsEnabled | bool | `false` | Deprecated: use multicluster.enabled. Enables only the DistributedScaledJob controller during the compatibility period. |
 | agent.features.scaleAdaptersEnabled | bool | `false` | Enable the ScaleAdapter controller that bridges HPA/KEDA to resources with an incomplete /scale subresource (e.g. Agones Fleet), or without one at all (spec.desiredReplicasPath). The agent additionally needs RBAC via agent.extraRbacRules: get + update on the target kinds' /scale subresource, or get, list, watch + update on the whole resource for targets adapted through replica field paths. |
+| agent.features.recommendationsForLabeledNamespaces | bool | `true` | Deprecated. Use agent.insights.namespaces for a fixed list or leave namespace selection to the Dashboard. |
 | agent.features.kedifyPodAutoscalerEnabled | bool | `false` | Enable resource metrics collection and Prometheus endpoint discovery for Kedify Pod Autoscaler (KPA). KPA can be installed separately; leave disabled when its CRD/controller is not present |
 | agent.multicluster.localCluster.enabled | bool | `false` | Register the management cluster through a ClusterRegistration. The Agent materializes and rotates its self-contained kubeconfig Secret. The registration can be consumed by dedicated KEDA/KPA mode or the existing Agent DSO/DSJ workflow and grants the Agent identity the required local scaling permissions. |
 | agent.multicluster.localCluster.name | string | `"multicluster-local"` | Human-readable member-cluster identity. This is also the name of the generated ClusterRegistration and kubeconfig Secret. |
