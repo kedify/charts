@@ -13,7 +13,7 @@ dependencies:
   version: 0.3.2
 - name: otel-add-on
   repository: oci://ghcr.io/kedify/charts
-  version: 0.1.6
+  version: 0.1.7
 - name: kedify-predictor
   repository: oci://ghcr.io/kedify/charts
   version: 0.2.0
@@ -23,5 +23,5 @@ dependencies:
 - name: kedify-observability
   repository: oci://ghcr.io/kedify/charts
   version: 0.0.4
-digest: sha256:1b9ffc8f4b9a7ff9486748880cf1d5f90f2af4224c0a945919152e000ec06c07
-generated: "2026-12-02T11:49:57.293535+01:00"
+digest: sha256:f5302d09d50fe8081ea8141a2c07580e49f999d5475e4bc3c26b51bb30bb3f33
+generated: "2026-12-15T19:05:07.67998+01:00"

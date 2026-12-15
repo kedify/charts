@@ -24,7 +24,7 @@ Kubernetes: `>=v1.23.0-0`
 | oci://ghcr.io/kedify/charts | kedify-observability | 0.0.4 |
 | oci://ghcr.io/kedify/charts | kedify-predictor | 0.2.0 |
 | oci://ghcr.io/kedify/charts | kpa | 0.3.2 |
-| oci://ghcr.io/kedify/charts | otel-add-on | 0.1.6 |
+| oci://ghcr.io/kedify/charts | otel-add-on | 0.1.7 |
 
 ## Insights
 
@@ -291,6 +291,7 @@ Agent; dedicated multicluster mode requires the global settings.
 | global.features.kedifyPodAutoscalerEnabled | bool | `false` | Enable resource metrics collection and Prometheus endpoint discovery for Kedify Pod Autoscaler (KPA). KPA can be installed separately; leave disabled when its CRD/controller is not present |
 | agent.sharding | object | `{"pools":[]}` | Label-shard pools assigned by this Agent. Requires multitenant KEDA and KPA features. Each tenantRef names a separately installed, selector-capable tenant KEDA/KPA pair; the bundled KEDA dependency remains the ordinary, unsharded default installation. Pools are additions-only after enrollment; create them before adding SO/SJ resources. |
 | agent.sharding.pools | list | `[]` | Label-shard pools rendered in the Agent namespace as `kedify-agent-sharding` with a `pools.yaml` entry. Each pool has a name, explicit disjoint namespaces, optional `Rendezvous` or `LoadAware` strategy and `keyLabel`, and shards with unique `id` and `tenantRef` (`namespace/release`). Requires multi-tenant KEDA and KPA features. Create pools before adding SO/SJ resources; the Agent owns the enrollment annotation. |
+| agent.agentStateSecret | object | `{"enabled":false,"name":"kedify-agent-state"}` | Opt-in: keep data the agent writes at runtime (`agent_id`) in a separate Secret that this chart creates empty. The agent then never writes to the 'kedify-agent' credentials Secret, so that Secret can be fully owned by GitOps or SealedSecrets. Exclude the state Secret from such tooling; if its data is wiped, the agent registers again. |
 | agent.kedifyConfiguration.telemetry.kubernetesResources.disabled | bool | `true` | Set to false for Kubernetes resource telemetry, including batch watches. KEDA resource telemetry runs separately. |
 | agent.metricsWatchNamespace | string | `""` | Comma-separated workload namespaces without spaces. Label discovery adds monitored namespaces by default. With both recommendationsForLabeledNamespaces switches off, an empty list selects all. |
 | agent.insights.cpuThrottling.enabled | bool | `false` | Collect CPU throttling during Pod measurements. Requires existing Pod and Node reads and get on nodes/proxy. |

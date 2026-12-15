@@ -53,6 +53,12 @@ agent:
   createApiKeySecret: true
   # if migrating to helm, set this to the value of the agentId from the previous installation
   agentId: ""
+  # -- Opt-in: keep data the agent writes at runtime (`agent_id`) in a separate Secret that this chart creates empty.
+  # The agent then never writes to the 'kedify-agent' credentials Secret, so that Secret can be fully owned by GitOps or SealedSecrets.
+  # Exclude the state Secret from such tooling; if its data is wiped, the agent registers again.
+  agentStateSecret:
+    enabled: false
+    name: kedify-agent-state
   kedifyServer: service.kedify.io:443
   # optional field, if you use a mix of cloud providers for billing, specify the cloud account ID
   # you can find cloud account IDs in kedify dashboard https://dashboard.kedify.io/organization-details
