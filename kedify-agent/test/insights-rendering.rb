@@ -144,8 +144,7 @@ scoped = render('agent.insights.gpu.existingService=null/existing:9400', rocm, r
 {'null' => 'existing', 'amd-gpu' => 'exporter'}.each do |ns, name|
   access = scoped.find { |d| d['kind'] == 'Role' && d.dig('metadata', 'namespace') == ns }
   expected = [{'apiGroups' => [''], 'resources' => ['services'], 'resourceNames' => [name], 'verbs' => ['get']},
-              {'apiGroups' => ['discovery.k8s.io'], 'resources' => ['endpointslices'], 'verbs' => ['list']},
-              {'apiGroups' => [''], 'resources' => ['pods'], 'verbs' => ['get']}]
+              {'apiGroups' => ['discovery.k8s.io'], 'resources' => ['endpointslices'], 'verbs' => ['list']}]
   raise 'discovery permissions' unless access.fetch('rules') == expected
   binding = scoped.find { |d| d['kind'] == 'RoleBinding' && d.dig('metadata', 'namespace') == ns && d.dig('roleRef', 'name') == access.dig('metadata', 'name') }
   raise 'discovery binding' unless binding.fetch('subjects') == [AGENT]

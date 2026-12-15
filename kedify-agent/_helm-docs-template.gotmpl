@@ -27,7 +27,11 @@ agent:
 ```
 
 This switch defaults to `false`. It preserves telemetry settings and installs
-no exporter. CPU throttling uses existing Pod, Node and `nodes/proxy` access.
+no exporter. CPU throttling needs existing Pod and Node reads and `get` on
+`nodes/proxy`. The chart grants that access with `agent.rbac.readPods` and
+either `podResourceProfilesEnabled` or `podResourceAutoscalersEnabled` under
+`global.features` or `agent.features`. Without it the Agent collects no
+throttling counters.
 KEDA telemetry can keep Pod measurements running even when Kubernetes resource
 telemetry is off. Disable both telemetry sources to stop the shared Pod scraper.
 
@@ -64,14 +68,16 @@ For clusters without an NVIDIA exporter, install one with
 `dcgm-exporter.enabled=true` and leave `existingService` empty. The Agent
 uses its Service automatically. Set this value to `false` to remove it.
 The exporter needs GPU drivers, the kubelet pod-resources mount and Pod reads.
-Keep the GPU node affinity or supply a GPU node selector. Preserve both MIG
-entries when overriding `dcgm-exporter.extraEnv`.
+A node selector must also match the default GPU affinity. To target a custom
+GPU pool instead, set `dcgm-exporter.affinity=null` and supply a selector such
+as `dcgm-exporter.nodeSelector.pool=gpu`. Preserve both MIG entries when
+overriding `dcgm-exporter.extraEnv`.
 
 Direct GPU discovery requires a Service selector and reachable exporter Pod IPs.
 Default Agent permissions suffice. On restricted installations,
-`agent.insights.gpu.createDiscoveryRole=true` grants access to the named Service,
-EndpointSlices and Pods in each exporter namespace. It requires `agent.rbac.create`,
-`readServices` and `readPods`.
+`agent.insights.gpu.createDiscoveryRole=true` grants `get` on the named Service
+and `list` on EndpointSlices in each exporter namespace. This requires
+`create`, `readServices` and `readPods` under `agent.rbac`.
 
 **Versions and upgrades.** Agent v0.8.5 reads the CPU flag but lacks the
 complete counter scan fix. Batch, GPU and JVM collection require a newer Agent.
