@@ -12,30 +12,35 @@ render() {
     --show-only templates/agent-deployment.yaml --show-only templates/agent-rbac.yaml "$@"
 }
 
-collector_value() {
-  awk '/name: METRICS_CPU_THROTTLING_ENABLED$/ { getline; print $2 }'
-}
-
-# Bash 3.2 ignores errexit for a failed [[ ... ]] condition.
+cpu=agent.insights.cpuThrottling.enabled
+preview=agent.metricsCPUThrottlingEnabled
 standard=$(render)
-[[ "$(collector_value <<< "$standard")" == '"true"' && "$standard" == *nodes/proxy* ]] || fail "$LINENO"
-disabled=$(render --set agent.insights.cpuThrottling.enabled=false)
-[[ "$(collector_value <<< "$disabled")" == '"false"' ]] || fail "$LINENO"
-# Helm --reuse-values can supply an older values tree with no Insights group.
-legacy_tree=$(render --set agent.insights=null)
-[[ "$(collector_value <<< "$legacy_tree")" == '"true"' ]] || fail "$LINENO"
-string_opt_out=$(render --set-string agent.insights.cpuThrottling.enabled=false)
-[[ "$(collector_value <<< "$string_opt_out")" == '"false"' ]] || fail "$LINENO"
-preview_opt_out=$(render --set agent.metricsCPUThrottlingEnabled=false)
-[[ "$(collector_value <<< "$preview_opt_out")" == '"false"' ]] || fail "$LINENO"
+# Both the released Agent and main leave collection off when the flag is absent.
+[[ "$standard" != *METRICS_CPU_THROTTLING_ENABLED* && "$standard" == *nodes/proxy* && "$standard" == *pods/resize* ]] || fail "$LINENO"
+check_off() {
+  local manifest
+  manifest=$(render "$@")
+  [[ "$manifest" != *METRICS_CPU_THROTTLING_ENABLED* ]] || fail "$LINENO"
+}
+check_off --is-upgrade --set agent.insights=null
+check_off --set "$preview=true"
+check_off --set agent.kedifyConfiguration.telemetry.kubernetesResources.disabled=false
+check_off --set "$cpu=false" --set "$preview=true"
+check_off --set-string "$cpu=false"
+check_off --set "$cpu=true" --set "$preview=false"
+check_off --set "$cpu=true" --set-string "$preview=false"
 
-# The collector reuses kubelet access. An upgrade must not regrant access
-# when administrators disable both features that previously supplied it.
-restricted=$(render --set global.features.podResourceProfilesEnabled=false --set agent.features.podResourceProfilesEnabled=false)
-[[ "$(collector_value <<< "$restricted")" == '"true"' ]] || fail "$LINENO"
+enabled=$(render --set "$cpu=true")
+check_enabled() {
+  test "$(awk '/name: METRICS_CPU_THROTTLING_ENABLED$/ { getline; print $2 }' <<< "$1")" = '"true"'
+}
+check_enabled "$enabled"
+# Enabling the collector changes only one environment variable.
+without_cpu=$(sed '/name: METRICS_CPU_THROTTLING_ENABLED$/{N;d;}' <<< "$enabled")
+[[ "$without_cpu" == "$standard" ]] || fail "$LINENO"
+restricted=$(render --set "$cpu=true" --set global.features.podResourceProfilesEnabled=false --set agent.features.podResourceProfilesEnabled=false)
+check_enabled "$restricted"
 [[ "$restricted" != *nodes/proxy* && "$restricted" != *pods/resize* ]] || fail "$LINENO"
-# Turning off collection must preserve the existing profile permissions.
-[[ "$disabled" == *nodes/proxy* && "$disabled" == *pods/resize* ]] || fail "$LINENO"
 
 check_batch() {
   local expected=$1 scope=$2 manifest value
@@ -43,7 +48,11 @@ check_batch() {
   # Read all roles and bindings, including the ones outside agent-rbac.yaml.
   manifest=$(helm template test "$chart_dir" -n release --values "$chart_dir/test/test-values.yaml" "$@")
   value=$(awk '/name: METRICS_BATCH_INSIGHTS_ENABLED$/ { getline; print $2 }' <<< "$manifest")
-  test "$value" = "\"$expected\""
+  if [[ "$expected" == true ]]; then
+    test "$value" = '"true"'
+  else
+    [[ "$manifest" != *METRICS_BATCH_INSIGHTS_ENABLED* ]] || fail "$LINENO"
+  fi
   if [[ "$scope" == static ]]; then
     value=$(awk '/name: METRICS_FOR_LABELED_NAMESPACES_ENABLED$/ { getline; print $2 }' <<< "$manifest")
     test "$value" = '"false"'
@@ -59,7 +68,7 @@ check_batch() {
     end
     role, namespaces = case ARGV.first
     when "cluster" then ["kedify-manager-role", ["*"]]
-    when "static" then ["can-read-metrics", %w[one release two]]
+    when "static" then ["can-read-metrics", %w[null one release]]
     when "none" then [nil, []]
     else abort "unknown batch scope"
     end
@@ -80,14 +89,25 @@ check_batch() {
 
 batch=(--set agent.insights.batch.enabled=true)
 fixed=(--set agent.features.recommendationsForLabeledNamespaces=false --set global.features.recommendationsForLabeledNamespaces=false)
-selected=(--set 'agent.metricsWatchNamespace=one\,two')
+selected=(--set 'agent.metricsWatchNamespace=one\,null')
 check_batch false none
 check_batch true cluster "${batch[@]}"
 check_batch false none "${batch[@]}" --set agent.rbac.readMetrics=false
 check_batch false none --set-string agent.insights.batch.enabled=false
 check_batch false none --set agent.insights=null
 check_batch true cluster "${batch[@]}" "${fixed[@]}" --set agent.metricsWatchNamespace=
-check_batch true cluster "${batch[@]}" "${fixed[@]}" --set 'agent.metricsWatchNamespace=one\,'
+# An empty CSV member means all namespaces to the Agent. Never turn a typo
+# or a quoted scope switch into a cluster-wide grant.
+reject_batch() {
+  local error
+  if error=$(render "${batch[@]}" "${fixed[@]}" "$@" 2>&1); then fail "$LINENO"; fi
+  [[ "$error" == *"batch Insights"* ]] || fail "$LINENO"
+}
+reject_batch --set agent.metricsWatchNamespace=false
+reject_batch --set 'agent.metricsWatchNamespace=one\,'
+reject_batch --set 'agent.metricsWatchNamespace=one\, two'
+reject_batch "${selected[@]}" --set-string agent.features.recommendationsForLabeledNamespaces=false
+reject_batch "${selected[@]}" --set-string agent.rbac.create=false
 check_batch true cluster "${batch[@]}" "${selected[@]}" "${fixed[@]}" --set global.features.recommendationsForLabeledNamespaces=true
 check_batch true cluster "${batch[@]}" "${selected[@]}" "${fixed[@]}" --set agent.features.recommendationsForLabeledNamespaces=true
 check_batch true static "${batch[@]}" "${fixed[@]}" "${selected[@]}"

@@ -143,6 +143,7 @@ agent:
         disabled: false
       kubernetesResources:
         interval: 30
+        # -- Set to false for Kubernetes resource telemetry, including batch watches. KEDA resource telemetry runs separately.
         disabled: true
   image:
     tag: "v0.8.5"
@@ -154,29 +155,27 @@ agent:
     tag: "v1.36.6"
     repository: ghcr.io/kedify/kubectl
     pullPolicy: Always
-  # comma-separated list of namespaces where pod utilization metrics should be collected
-  # or if unset denotes all namespaces, the collecting itself needs to be also enabled by KubernetesMetricsScraping flag
+  # -- Comma-separated workload namespaces without spaces. Label discovery adds monitored namespaces by default. With both recommendationsForLabeledNamespaces switches off, an empty list selects all.
   metricsWatchNamespace: ""
+  # Optional signals never change telemetry enrollment. See the README for Agent version requirements.
   insights:
+    cpuThrottling:
+      # -- Collect CPU throttling during Pod measurements. Requires existing Pod and Node reads and get on nodes/proxy.
+      enabled: false
     batch:
-      # -- Enable batch Insights collection and get-only CronJob owner lookup when agent.rbac.readMetrics is enabled.
+      # -- Watch opted-in batch executions with Kubernetes resource telemetry and agent.rbac.readMetrics. Adds get on CronJobs for owner verification.
       enabled: false
     # -- Trusted Prometheus federation Service for normalized JVM and supplemental GPU observations in namespace/service:port format. Empty disables federation.
     prometheusService: ""
     gpu:
-      # -- Install the standalone NVIDIA DCGM exporter for GPU Insights. Mutually exclusive with existingService.
-      installExporter: false
-      # -- Trusted existing exporter in namespace/service:port format. Leave empty to disable direct collection or use the bundled exporter.
+      # -- Trusted NVIDIA DCGM Exporter Service in namespace/service:port format. Leave empty when installing the exporter.
       existingService: ""
-      # -- Trusted existing AMD Device Metrics Exporter in namespace/service:port format. Enables whole-device observations.
+      # -- Trusted AMD Device Metrics Exporter Service in namespace/service:port format for whole-device observations.
       amdExistingService: ""
-      # -- Create a discovery Role in the exporter's namespace for restricted Agent installations. Requires agent.rbac.create, readServices and readPods.
+      # -- Install the standalone NVIDIA DCGM exporter instead of using existingService.
+      installExporter: false
+      # -- Grant discovery in each exporter namespace for restricted installations. Requires agent.rbac.create, readServices and readPods.
       createDiscoveryRole: false
-    cpuThrottling:
-      # -- Collect CPU throttling for monitored containers when Kubernetes resource telemetry is active.
-      # Uses existing Pod and Node reads and kubelet access (get on nodes/proxy).
-      # Enabling collection does not grant additional kubelet permissions.
-      enabled: true
   # if anything else than 'false', the log will not print the ascii logo
   noBanner: false
   # if anything else than 'false', the log will not contain colors

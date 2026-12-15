@@ -136,16 +136,28 @@ CRD installation labels
 
 {{- define "kedify-agent.batchInsightsEnabled" -}}
 {{- $batch := get (.Values.agent.insights | default dict) "batch" | default dict -}}
-{{- and (eq (toString .Values.agent.rbac.readMetrics) "true") (eq (toString $batch.enabled) "true") -}}
+{{- $enabled := and (eq (toString .Values.agent.rbac.readMetrics) "true") (eq (toString $batch.enabled) "true") -}}
+{{- if $enabled -}}
+  {{- /* The Agent splits without trimming. An empty CSV member means all namespaces. */ -}}
+  {{- $scope := .Values.agent.metricsWatchNamespace -}}
+  {{- if or (not (kindIs "string" $scope)) (regexMatch `(^,|,,|,$|\s)` $scope) -}}
+    {{- fail "batch Insights requires agent.metricsWatchNamespace to be an empty string or a comma-separated list without spaces or empty entries" -}}
+  {{- end -}}
+  {{- /* The existing RBAC and feature switches treat a quoted false as truthy. */ -}}
+  {{- range $flag := list .Values.agent.rbac.create .Values.agent.features.recommendationsForLabeledNamespaces .Values.global.features.recommendationsForLabeledNamespaces -}}
+    {{- if and $flag (not (kindIs "bool" $flag)) -}}
+      {{- fail "batch Insights requires unquoted booleans for agent.rbac.create and both recommendationsForLabeledNamespaces settings" -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- $enabled -}}
 {{- end -}}
 
-{{/* Only a fixed list can use the metrics RoleBindings. The Agent treats
-an empty CSV member as all namespaces and can also discover namespaces by label. */}}
+{{/* Only a fixed list can use the metrics RoleBindings. */}}
 {{- define "kedify-agent.batchCronJobRole" -}}
 {{- if eq (include "kedify-agent.batchInsightsEnabled" .) "true" -}}
 {{- $labeled := eq (include "kedify-agent.featureEnabled" (list . "recommendationsForLabeledNamespaces")) "true" -}}
-{{- $namespaces := splitList "," (.Values.agent.metricsWatchNamespace | default "") -}}
-{{- if or $labeled (has "" $namespaces) -}}kedify-manager-role{{- else -}}can-read-metrics{{- end -}}
+{{- if or $labeled (not .Values.agent.metricsWatchNamespace) -}}kedify-manager-role{{- else -}}can-read-metrics{{- end -}}
 {{- end -}}
 {{- end -}}
 
