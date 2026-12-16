@@ -118,8 +118,8 @@ raise 'DCGM Exporter must be managed separately' if dependencies.any? { |d| d['n
 dcgm = 'INSIGHTS_GPU_DCGM_SERVICE'
 amd = 'INSIGHTS_GPU_AMD_SERVICE'
 prom = 'INSIGHTS_RUNTIME_PROMETHEUS_SERVICE'
-existing = 'agent.insights.gpu.existingService=gpu-operator/existing:9400'
-rocm = 'agent.insights.gpu.amdExistingService=amd-gpu/exporter:5000'
+existing = 'agent.insights.gpu.dcgmService=gpu-operator/existing:9400'
+rocm = 'agent.insights.gpu.amdService=amd-gpu/exporter:5000'
 role = 'agent.insights.gpu.createDiscoveryRole=true'
 stopped = render(disabled, names, existing, rocm, role, 'agent.insights.prometheusService=monitoring/prometheus:9090', upgrade: true)
 check_insights(stopped, enabled: false)
@@ -135,14 +135,14 @@ raise 'Prometheus address' unless env(reuse, prom) == ['monitoring/prometheus:90
 %w[https://external.example:9090 ns/1bad:80 bad_/prom:9090 ns/prom:0 ns/prom:65536 ns/prom:9090/federate true 123].each do |bad|
   render("agent.insights.prometheusService=#{bad}", failure: 'agent.insights.prometheusService')
 end
-render(disabled, 'agent.insights.gpu.existingService=gpu-operator/existing:65536', failure: 'port must be at most 65535')
-render('agent.insights.gpu.amdExistingService=amd-gpu/1bad:80', failure: 'namespace/service:port')
-render(rocm, 'agent.insights.gpu.existingService=amd-gpu/exporter:5000', failure: 'endpoints must be distinct')
+render(disabled, 'agent.insights.gpu.dcgmService=gpu-operator/existing:65536', failure: 'port must be at most 65535')
+render('agent.insights.gpu.amdService=amd-gpu/1bad:80', failure: 'namespace/service:port')
+render(rocm, 'agent.insights.gpu.dcgmService=amd-gpu/exporter:5000', failure: 'endpoints must be distinct')
 
 restricted = 'agent.rbac.ingressAutoWire=false'
 disabled = render(existing, restricted, string: 'agent.insights.gpu.createDiscoveryRole=false')
 raise 'discovery opt-out' unless rbac(disabled) == rbac(render(restricted))
-scoped = render('agent.insights.gpu.existingService=null/existing:9400', rocm, role, restricted)
+scoped = render('agent.insights.gpu.dcgmService=null/existing:9400', rocm, role, restricted)
 {'null' => 'existing', 'amd-gpu' => 'exporter'}.each do |ns, name|
   access = scoped.find { |d| d['kind'] == 'Role' && d.dig('metadata', 'namespace') == ns }
   expected = [{'apiGroups' => [''], 'resources' => ['services'], 'resourceNames' => [name], 'verbs' => ['get']},

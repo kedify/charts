@@ -174,9 +174,9 @@ agent:
     prometheusService: ""
     gpu:
       # -- Existing NVIDIA DCGM Exporter Service (namespace/service:port). Install the exporter separately or reuse the GPU Operator's Service.
-      existingService: ""
+      dcgmService: ""
       # -- Existing AMD Device Metrics Exporter Service (namespace/service:port).
-      amdExistingService: ""
+      amdService: ""
       # -- Grant the Agent discovery access in each exporter namespace on restricted installations.
       createDiscoveryRole: false
   # if anything else than 'false', the log will not print the ascii logo

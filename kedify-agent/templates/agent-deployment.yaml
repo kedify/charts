@@ -104,7 +104,7 @@ spec:
               value: {{ . | quote }}
             {{- end }}
             {{- $gpu := get $insights "gpu" | default dict }}
-            {{- with (include "kedify-agent.trustedGPUService" $gpu.amdExistingService) }}
+            {{- with (include "kedify-agent.trustedGPUService" $gpu.amdService) }}
             - name: INSIGHTS_GPU_AMD_SERVICE
               value: {{ . | quote }}
             {{- end }}

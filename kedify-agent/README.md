@@ -115,7 +115,7 @@ in the Agent values, for example
 agent:
   insights:
     gpu:
-      existingService: gpu-operator/nvidia-dcgm-exporter:9400
+      dcgmService: gpu-operator/nvidia-dcgm-exporter:9400
 ```
 
 Enable Kubernetes workload mapping and the `pod_uid` label on the exporter.
@@ -132,7 +132,7 @@ Check `/metrics` for one gauge per row with the workload’s Pod UID.
 | Framebuffer used | `DCGM_FI_DEV_FB_USED_BYTES` | `DCGM_FI_DEV_FB_USED` |
 | Framebuffer capacity | `DCGM_FI_DEV_FB_CAPACITY_BYTES` | `DCGM_FI_DEV_FB_TOTAL` |
 
-- For AMD, set `agent.insights.gpu.amdExistingService`. Enable `POD_UUID` and
+- For AMD, set `agent.insights.gpu.amdService`. Enable `POD_UUID` and
   `GPU_UUID`. AMD exporter v1.5.1 also needs a nonempty `GPUConfig.ExtraPodLabels`
   map and cluster-wide Pod list and watch access for its own service account.
 - For JVM or supplemental GPU metrics, set `agent.insights.prometheusService`
@@ -215,8 +215,8 @@ Agent; dedicated multicluster mode requires the global settings.
 | agent.insights.namespaces | list | `nil` | Monitor these namespaces, for example [orders, billing]. Requires Agent #747. With default telemetry v0.8.5 ignores the list and monitors the release namespace plus any labeled namespaces when label discovery is on. |
 | agent.insights.includeLabeledNamespaces | bool | `true` | Include labeled namespaces alongside the list with cluster-wide metrics reads. Set false with a list for list-only monitoring. |
 | agent.insights.prometheusService | string | `""` | Trusted Prometheus Service for JVM and GPU metrics (namespace/service:port). |
-| agent.insights.gpu.existingService | string | `""` | Existing NVIDIA DCGM Exporter Service (namespace/service:port). Install the exporter separately or reuse the GPU Operator's Service. |
-| agent.insights.gpu.amdExistingService | string | `""` | Existing AMD Device Metrics Exporter Service (namespace/service:port). |
+| agent.insights.gpu.dcgmService | string | `""` | Existing NVIDIA DCGM Exporter Service (namespace/service:port). Install the exporter separately or reuse the GPU Operator's Service. |
+| agent.insights.gpu.amdService | string | `""` | Existing AMD Device Metrics Exporter Service (namespace/service:port). |
 | agent.insights.gpu.createDiscoveryRole | bool | `false` | Grant the Agent discovery access in each exporter namespace on restricted installations. |
 | agent.features.argoRolloutsEnabled | bool | `false` | Enable Argo Rollout targets for Pod Resource Profiles and Pod Resource Autoscalers by granting read-only Rollout RBAC. |
 | agent.features.multicluster | object | `{"enabled":false,"vClusterDiscoveryEnabled":false}` | Enable distributed multicluster scaling (DSO/DSJ). Prefer global.features.multicluster when this chart installs KEDA/KPA. Dedicated mode requires the global settings. |

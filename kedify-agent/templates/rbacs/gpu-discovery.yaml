@@ -6,7 +6,7 @@
 {{- end }}
 {{- end }}
 {{- $nvidia := include "kedify-agent.gpuService" . }}
-{{- $amd := include "kedify-agent.trustedGPUService" $gpu.amdExistingService }}
+{{- $amd := include "kedify-agent.trustedGPUService" $gpu.amdService }}
 {{- if not (or $nvidia $amd) }}{{ fail "GPU discovery RBAC requires a trusted exporter Service" }}{{ end }}
 {{- range $suffix, $service := dict "gpu-discovery" $nvidia "amd-gpu-discovery" $amd }}
 {{- with $service }}

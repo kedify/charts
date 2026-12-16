@@ -1,7 +1,7 @@
 {{- define "kedify-agent.gpuService" -}}
 {{- $gpu := (get (.Values.agent.insights | default dict) "gpu" | default dict) -}}
-{{- $service := $gpu.existingService | default "" -}}
-{{- if and $service (eq $service ($gpu.amdExistingService | default "")) }}{{ fail "NVIDIA and AMD exporter endpoints must be distinct" }}{{ end -}}
+{{- $service := $gpu.dcgmService | default "" -}}
+{{- if and $service (eq $service ($gpu.amdService | default "")) }}{{ fail "NVIDIA and AMD exporter endpoints must be distinct" }}{{ end -}}
 {{- include "kedify-agent.trustedGPUService" $service -}}
 {{- end -}}
 

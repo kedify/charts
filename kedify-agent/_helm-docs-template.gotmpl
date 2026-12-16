@@ -104,7 +104,7 @@ in the Agent values, for example
 agent:
   insights:
     gpu:
-      existingService: gpu-operator/nvidia-dcgm-exporter:9400
+      dcgmService: gpu-operator/nvidia-dcgm-exporter:9400
 ```
 
 Enable Kubernetes workload mapping and the `pod_uid` label on the exporter.
@@ -121,7 +121,7 @@ Check `/metrics` for one gauge per row with the workload’s Pod UID.
 | Framebuffer used | `DCGM_FI_DEV_FB_USED_BYTES` | `DCGM_FI_DEV_FB_USED` |
 | Framebuffer capacity | `DCGM_FI_DEV_FB_CAPACITY_BYTES` | `DCGM_FI_DEV_FB_TOTAL` |
 
-- For AMD, set `agent.insights.gpu.amdExistingService`. Enable `POD_UUID` and
+- For AMD, set `agent.insights.gpu.amdService`. Enable `POD_UUID` and
   `GPU_UUID`. AMD exporter v1.5.1 also needs a nonempty `GPUConfig.ExtraPodLabels`
   map and cluster-wide Pod list and watch access for its own service account.
 - For JVM or supplemental GPU metrics, set `agent.insights.prometheusService`
