@@ -119,9 +119,18 @@ agent:
 ```
 
 Enable Kubernetes workload mapping and the `pod_uid` label on the exporter.
-For example, with [NVIDIA’s Helm chart](https://github.com/NVIDIA/dcgm-exporter/blob/main/deployment/values.yaml) 4.9.0,
+With [NVIDIA’s Helm chart](https://github.com/NVIDIA/dcgm-exporter/blob/main/deployment/values.yaml) 4.9.0,
 set `config.sources.kubernetes.pod_uid=true` on the exporter release.
-Check that `/metrics` exposes [GPU utilization, framebuffer usage and capacity](https://github.com/kedify/agent/blob/main/docs/runtime-guidance.md#direct-gpu-collection).
+For exporters configured through [environment variables](https://github.com/NVIDIA/dcgm-exporter/blob/main/pkg/cmd/app.go),
+set `DCGM_EXPORTER_KUBERNETES=true` and `DCGM_EXPORTER_KUBERNETES_ENABLE_POD_UID=true`.
+
+Check `/metrics` for one gauge per row with the workload’s Pod UID.
+
+| Signal | Current gauge | Legacy gauge |
+| --- | --- | --- |
+| GPU utilization | `DCGM_FI_DEV_GPU_UTIL_RATIO` | `DCGM_FI_DEV_GPU_UTIL` |
+| Framebuffer used | `DCGM_FI_DEV_FB_USED_BYTES` | `DCGM_FI_DEV_FB_USED` |
+| Framebuffer capacity | `DCGM_FI_DEV_FB_CAPACITY_BYTES` | `DCGM_FI_DEV_FB_TOTAL` |
 
 - For AMD, set `agent.insights.gpu.amdExistingService`. Enable `POD_UUID` and
   `GPU_UUID`. AMD exporter v1.5.1 also needs a nonempty `GPUConfig.ExtraPodLabels`
