@@ -90,7 +90,7 @@ spec:
             - name: INSIGHTS_ENABLED
               value: {{ $insights.enabled | quote }}
             {{- end }}
-            {{- /* Validate any selected exporter even when the Agent will ignore it. */}}
+            {{- /* Validate the NVIDIA Service even when collection is off. */}}
             {{- $nvidia := include "kedify-agent.gpuService" . }}
             {{- if not $disabled }}
             {{- $prom := get $insights "prometheusService" }}

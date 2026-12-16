@@ -39,9 +39,6 @@ Agent v0.8.5 ignores agent.insights.enabled. Both true and false require Agent #
 {{- if include "kedify-agent.insightsDisabled" . }}
 
 The Dashboard can still use stored metrics or custom Prometheus data for recommendations.
-{{- if index .Subcharts "dcgm-exporter" }}
-DCGM Exporter is still installed. Set dcgm-exporter.enabled=false to remove it.
-{{- end }}
 {{- end }}
 {{- if or .Values.agent.metricsWatchNamespace (not .Values.global.features.recommendationsForLabeledNamespaces) (not .Values.agent.features.recommendationsForLabeledNamespaces) }}
 

@@ -173,7 +173,7 @@ agent:
     # -- Trusted Prometheus Service for JVM and GPU metrics (namespace/service:port).
     prometheusService: ""
     gpu:
-      # -- Existing NVIDIA DCGM Exporter Service (namespace/service:port). Leave empty when dcgm-exporter.enabled is true.
+      # -- Existing NVIDIA DCGM Exporter Service (namespace/service:port). Install the exporter separately or reuse the GPU Operator's Service.
       existingService: ""
       # -- Existing AMD Device Metrics Exporter Service (namespace/service:port).
       amdExistingService: ""
@@ -410,47 +410,3 @@ kedify-observability:
   # Optionally install the opinionated observability stack for Kedify.
   # For all available values, check https://github.com/kedify/charts/blob/main/kedify-observability/values.yaml
   enabled: false
-
-dcgm-exporter:
-  # -- Install NVIDIA DCGM Exporter on GPU nodes. The Agent uses it unless Insights is disabled.
-  enabled: false
-  # Whole-device observation does not require MIG monitoring or configuration access.
-  extraEnv:
-    - name: NVIDIA_MIG_MONITOR_DEVICES
-      value: ""
-    - name: NVIDIA_MIG_CONFIG_DEVICES
-      value: ""
-  customMetrics: |
-    DCGM_FI_DEV_GPU_UTIL_RATIO, gauge, GPU utilization as a ratio.
-    DCGM_FI_DEV_FB_USED_BYTES, gauge, Used framebuffer memory in bytes.
-    DCGM_FI_DEV_FB_CAPACITY_BYTES, gauge, Total framebuffer capacity in bytes.
-  securityContext:
-    capabilities:
-      add: []
-  serviceMonitor:
-    enabled: false
-  config:
-    sources:
-      kubernetes:
-        pod_uid: true
-  nodeSelector:
-    kubernetes.io/os: linux
-  affinity:
-    nodeAffinity:
-      requiredDuringSchedulingIgnoredDuringExecution:
-        nodeSelectorTerms:
-          - matchExpressions:
-              - {key: nvidia.com/gpu.present, operator: In, values: ["true"]}
-              - &excludeOperator {key: nvidia.com/gpu.deploy.dcgm-exporter, operator: NotIn, values: ["true"]}
-              - &excludeDraOperator {key: nvidia.com/gpu.deploy.dcgm-exporter-dra, operator: NotIn, values: ["true"]}
-          - matchExpressions:
-              - {key: kubernetes.azure.com/accelerator, operator: In, values: [nvidia]}
-              - *excludeOperator
-              - *excludeDraOperator
-          - matchExpressions:
-              - {key: cloud.google.com/gke-gpu, operator: In, values: ["true"]}
-              - *excludeOperator
-              - *excludeDraOperator
-  tolerations:
-    - key: nvidia.com/gpu
-      operator: Exists

@@ -19,7 +19,6 @@ Kubernetes: `>=v1.23.0-0`
 |------------|------|---------|
 | https://kedify.github.io/charts | keda | v2.21.1-0 |
 | https://kedify.github.io/charts | keda-add-ons-http | v0.11.1-9 |
-| https://nvidia.github.io/dcgm-exporter/helm-charts | dcgm-exporter | 4.9.0 |
 | oci://ghcr.io/kedify/charts | autoscaling-checks | 0.2.0 |
 | oci://ghcr.io/kedify/charts | kedify-observability | 0.0.4 |
 | oci://ghcr.io/kedify/charts | kedify-predictor | 0.2.0 |
@@ -45,7 +44,7 @@ in place. Operational telemetry and autoscaling continue.
 
 Disabling collection leaves saved results and retention rules unchanged.
 The Dashboard can still generate recommendations from stored metrics or
-a custom Prometheus server. This switch installs no exporter.
+a custom Prometheus server.
 
 CPU throttling needs existing Pod and Node reads and `get` on
 `nodes/proxy`. The chart grants that access with `agent.rbac.readPods` and
@@ -103,12 +102,27 @@ settings for that case until [migration is available](https://github.com/kedify/
 
 ### Optional GPU and JVM sources
 
-These work with `enabled: true` or the default. Explicit `false` stops the Agent
-from using them. Use trusted Services
-in `namespace/service:port` format. Clear an address to stop using it.
+Use trusted Services in `namespace/service:port` format. Clear an address to
+stop using that source. These sources work with `enabled: true` or the default.
+Setting `enabled: false` stops collection from all of them.
 
-- For NVIDIA, set `agent.insights.gpu.existingService`, for example
-  `gpu-operator/nvidia-dcgm-exporter:9400`. Enable Pod UID labels on the exporter.
+For direct NVIDIA metrics, reuse the DCGM Exporter Service managed by your
+GPU Operator if available. Otherwise, [install DCGM Exporter separately](https://docs.nvidia.com/datacenter/dcgm/latest/installation/install-dcgm-exporter.html).
+The Agent chart never installs or manages the exporter. Set the Service address
+in the Agent values, for example
+
+```yaml
+agent:
+  insights:
+    gpu:
+      existingService: gpu-operator/nvidia-dcgm-exporter:9400
+```
+
+Enable Kubernetes workload mapping and the `pod_uid` label on the exporter.
+For example, with [NVIDIA’s Helm chart](https://github.com/NVIDIA/dcgm-exporter/blob/main/deployment/values.yaml) 4.9.0,
+set `config.sources.kubernetes.pod_uid=true` on the exporter release.
+Check that `/metrics` exposes [GPU utilization, framebuffer usage and capacity](https://github.com/kedify/agent/blob/main/docs/runtime-guidance.md#direct-gpu-collection).
+
 - For AMD, set `agent.insights.gpu.amdExistingService`. Enable `POD_UUID` and
   `GPU_UUID`. AMD exporter v1.5.1 also needs a nonempty `GPUConfig.ExtraPodLabels`
   map and cluster-wide Pod list and watch access for its own service account.
@@ -116,17 +130,8 @@ in `namespace/service:port` format. Clear an address to stop using it.
   to a Prometheus Service serving [normalized recording rules](https://github.com/kedify/examples/tree/main/test-data/insights-step6)
   over `/federate`.
 
-For clusters without an NVIDIA exporter, install one with
-`dcgm-exporter.enabled=true` and leave `existingService` empty. The Agent
-uses its Service unless Insights is disabled. Set `dcgm-exporter.enabled=false`
-to remove it.
-The exporter needs GPU drivers, the kubelet pod-resources mount and Pod reads.
-A node selector must also match the default GPU affinity. To target a custom
-GPU pool instead, set `dcgm-exporter.affinity=null` and supply a selector such
-as `dcgm-exporter.nodeSelector.pool=gpu`. Preserve both MIG entries when
-overriding `dcgm-exporter.extraEnv`.
-
 Direct GPU discovery requires a Service selector and reachable exporter Pod IPs.
+Exporter Pods must use their own network addresses (`hostNetwork: false`).
 Default Agent permissions suffice. On restricted installations,
 `agent.insights.gpu.createDiscoveryRole=true` grants `get` on the named Service
 and `list` on EndpointSlices in each exporter namespace. This requires
@@ -135,8 +140,7 @@ and `list` on EndpointSlices in each exporter namespace. This requires
 **Upgrades.** Reusing saved values keeps an explicit `false`. To restore the
 default, use `helm upgrade --reset-then-reuse-values` with
 `--set agent.insights.enabled=null`, or reapply your full values file with
-`--reset-values` and omit the switch. Plain `--reuse-values` can keep the
-previous setting or omit exporter defaults and stop the upgrade.
+`--reset-values` and omit the switch.
 
 ## Optional KPA installation
 
@@ -202,7 +206,7 @@ Agent; dedicated multicluster mode requires the global settings.
 | agent.insights.namespaces | list | `nil` | Monitor these namespaces, for example [orders, billing]. Requires Agent #747. With default telemetry v0.8.5 ignores the list and monitors the release namespace plus any labeled namespaces when label discovery is on. |
 | agent.insights.includeLabeledNamespaces | bool | `true` | Include labeled namespaces alongside the list with cluster-wide metrics reads. Set false with a list for list-only monitoring. |
 | agent.insights.prometheusService | string | `""` | Trusted Prometheus Service for JVM and GPU metrics (namespace/service:port). |
-| agent.insights.gpu.existingService | string | `""` | Existing NVIDIA DCGM Exporter Service (namespace/service:port). Leave empty when dcgm-exporter.enabled is true. |
+| agent.insights.gpu.existingService | string | `""` | Existing NVIDIA DCGM Exporter Service (namespace/service:port). Install the exporter separately or reuse the GPU Operator's Service. |
 | agent.insights.gpu.amdExistingService | string | `""` | Existing AMD Device Metrics Exporter Service (namespace/service:port). |
 | agent.insights.gpu.createDiscoveryRole | bool | `false` | Grant the Agent discovery access in each exporter namespace on restricted installations. |
 | agent.features.argoRolloutsEnabled | bool | `false` | Enable Argo Rollout targets for Pod Resource Profiles and Pod Resource Autoscalers by granting read-only Rollout RBAC. |
@@ -216,7 +220,6 @@ Agent; dedicated multicluster mode requires the global settings.
 | agent.multicluster.localCluster.enabled | bool | `false` | Register the management cluster through a ClusterRegistration. The Agent materializes and rotates its self-contained kubeconfig Secret. The registration can be consumed by dedicated KEDA/KPA mode or the existing Agent DSO/DSJ workflow and grants the Agent identity the required local scaling permissions. |
 | agent.multicluster.localCluster.name | string | `"multicluster-local"` | Human-readable member-cluster identity. This is also the name of the generated ClusterRegistration and kubeconfig Secret. |
 | kpa.enabled | bool | `false` | Install the optional Kedify Pod Autoscaler controller and CRD. The cluster must satisfy the bundled KPA chart’s `kubeVersion` constraint. This controls KPA installation independently from multicluster mode; dedicated mode configures remote reconciliation only when this dependency is enabled. |
-| dcgm-exporter.enabled | bool | `false` | Install NVIDIA DCGM Exporter on GPU nodes. The Agent uses it unless Insights is disabled. |
 
 ----------------------------------------------
 Autogenerated from chart metadata using [helm-docs v1.14.2](https://github.com/norwoodj/helm-docs/releases/v1.14.2)

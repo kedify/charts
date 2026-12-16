@@ -26,10 +26,6 @@ def env(docs, name)
   vars.select { |v| v['name'] == name }.map { |v| v['value'] }
 end
 
-def exporter(docs, kind)
-  docs.select { |d| d['kind'] == kind && d.dig('metadata', 'labels', 'helm.sh/chart').to_s.start_with?('dcgm-exporter-') }
-end
-
 def rbac(docs)
   docs.select { |d| %w[Role ClusterRole RoleBinding ClusterRoleBinding].include?(d['kind']) }
 end
@@ -38,7 +34,6 @@ end
 def check_insights(docs, enabled: nil, batch: enabled, scope: nil)
   raise 'Insights flag' unless env(docs, 'INSIGHTS_ENABLED') == (enabled.nil? ? [] : [enabled.to_s])
   raise 'batch override' unless env(docs, 'METRICS_BATCH_INSIGHTS_ENABLED') == (enabled && !batch ? ['false'] : [])
-  raise 'unexpected exporter' unless exporter(docs, 'DaemonSet').empty?
   grants = docs.flat_map do |doc|
     doc.fetch('rules', []).map do |rule|
       next if (Array(rule['apiGroups']) & ['batch', '*']).empty?
@@ -117,20 +112,19 @@ render(json: 'agent.insights.namespaces=[]', failure: 'agent.insights.namespaces
 restricted = render(on, 'global.features.podResourceProfilesEnabled=false', 'agent.features.podResourceProfilesEnabled=false')
 raise 'unexpected kubelet or resize grant' if rbac(restricted).to_s.match?(%r{nodes/proxy|pods/resize})
 
+dependencies = YAML.load_file(File.join(CHART, 'Chart.yaml')).fetch('dependencies')
+raise 'DCGM Exporter must be managed separately' if dependencies.any? { |d| d['name'] == 'dcgm-exporter' }
+
 dcgm = 'INSIGHTS_GPU_DCGM_SERVICE'
 amd = 'INSIGHTS_GPU_AMD_SERVICE'
 prom = 'INSIGHTS_RUNTIME_PROMETHEUS_SERVICE'
 existing = 'agent.insights.gpu.existingService=gpu-operator/existing:9400'
 rocm = 'agent.insights.gpu.amdExistingService=amd-gpu/exporter:5000'
-install = 'dcgm-exporter.enabled=true'
 role = 'agent.insights.gpu.createDiscoveryRole=true'
 stopped = render(disabled, names, existing, rocm, role, 'agent.insights.prometheusService=monitoring/prometheus:9090', upgrade: true)
 check_insights(stopped, enabled: false)
 raise 'disabled Insights widened access' unless rbac(stopped) == rbac(render(names, list_only, upgrade: true))
 [dcgm, amd, prom].each { |key| raise "#{key} still wired" unless env(stopped, key).empty? }
-independent = render(disabled, install)
-raise 'exporter lifecycle coupled to Insights' unless exporter(independent, 'DaemonSet').size == 1 && env(independent, dcgm).empty?
-render(disabled, 'dcgm-exporter.enabled=null', failure: 'dcgm-exporter.enabled')
 [dcgm, amd, prom].each { |key| raise "#{key} enabled by default" unless env(off, key).empty? }
 reuse = render(existing, rocm, 'agent.insights.prometheusService=monitoring/prometheus:9090')
 check_insights(reuse)
@@ -141,41 +135,9 @@ raise 'Prometheus address' unless env(reuse, prom) == ['monitoring/prometheus:90
 %w[https://external.example:9090 ns/1bad:80 bad_/prom:9090 ns/prom:0 ns/prom:65536 ns/prom:9090/federate true 123].each do |bad|
   render("agent.insights.prometheusService=#{bad}", failure: 'agent.insights.prometheusService')
 end
+render(disabled, 'agent.insights.gpu.existingService=gpu-operator/existing:65536', failure: 'port must be at most 65535')
 render('agent.insights.gpu.amdExistingService=amd-gpu/1bad:80', failure: 'namespace/service:port')
 render(rocm, 'agent.insights.gpu.existingService=amd-gpu/exporter:5000', failure: 'endpoints must be distinct')
-
-# An absent or invalid Helm dependency condition can otherwise install a DaemonSet.
-%w[dcgm-exporter=null dcgm-exporter.enabled=null].each { |v| render(v, failure: 'dcgm-exporter.enabled') }
-%w[false true].each { |v| render(string: "dcgm-exporter.enabled=#{v}", failure: 'dcgm-exporter.enabled') }
-render(existing, install, failure: 'choose either')
-render(install, 'dcgm-exporter.service.enable=false', failure: 'service.enable')
-render(install, 'dcgm-exporter.securityContext.capabilities.add[0]=SYS_ADMIN', failure: 'SYS_ADMIN')
-render(install, 'dcgm-exporter.affinity=null', failure: 'node placement')
-installed = render(on, install)
-raise 'expected one exporter' unless exporter(installed, 'DaemonSet').size == 1 && exporter(installed, 'Service').size == 1
-raise 'unexpected ServiceMonitor' unless exporter(installed, 'ServiceMonitor').empty?
-raise 'wrong default exporter' unless env(installed, dcgm) == ['release/test-dcgm-exporter:9400']
-pod = exporter(installed, 'DaemonSet').first.dig('spec', 'template', 'spec')
-raise 'exporter needs its own pod IP' if pod['hostNetwork']
-raise 'Linux nodes only' unless pod['nodeSelector'] == {'kubernetes.io/os' => 'linux'}
-terms = pod.dig('affinity', 'nodeAffinity', 'requiredDuringSchedulingIgnoredDuringExecution', 'nodeSelectorTerms')
-excluded = %w[nvidia.com/gpu.deploy.dcgm-exporter nvidia.com/gpu.deploy.dcgm-exporter-dra]
-guards = excluded.map { |key| {'key' => key, 'operator' => 'NotIn', 'values' => ['true']} }
-gpu_labels = {'nvidia.com/gpu.present' => 'true', 'kubernetes.azure.com/accelerator' => 'nvidia', 'cloud.google.com/gke-gpu' => 'true'}
-expected = gpu_labels.map { |key, value| {'matchExpressions' => [{'key' => key, 'operator' => 'In', 'values' => [value]}] + guards} }
-raise 'missing GPU selection or Operator exclusions' unless terms == expected
-raise 'unnecessary capabilities' unless Array(pod['containers'].first.dig('securityContext', 'capabilities', 'add')).empty?
-%w[NVIDIA_MIG_MONITOR_DEVICES NVIDIA_MIG_CONFIG_DEVICES].each do |name|
-  raise 'unexpected MIG access' unless pod['containers'].first['env'].include?({'name' => name, 'value' => ''})
-end
-configs = exporter(installed, 'ConfigMap').map { |cm| cm.fetch('data') }.reduce({}, :merge)
-raise 'missing pod UID' unless YAML.load_stream(configs.fetch('config.yaml')).first.dig('sources', 'kubernetes', 'pod_uid') == true
-raise 'unexpected counters' unless configs.fetch('metrics').lines.map { |s| s.split(',').first }.sort == %w[DCGM_FI_DEV_FB_CAPACITY_BYTES DCGM_FI_DEV_FB_USED_BYTES DCGM_FI_DEV_GPU_UTIL_RATIO]
-raise 'exporter RBAC' unless exporter(installed, 'ClusterRole').first.fetch('rules') == [{'apiGroups' => [''], 'resources' => ['pods'], 'verbs' => %w[get list watch]}]
-custom = render(install, 'dcgm-exporter.affinity=null', 'dcgm-exporter.nodeSelector.pool=gpu',
-                'dcgm-exporter.fullnameOverride=gpu-observer', 'dcgm-exporter.namespaceOverride=gpu-system',
-                'dcgm-exporter.service.port=9500', 'dcgm-exporter.config.outputs.prometheus.listen=:9500')
-raise 'custom exporter address' unless env(custom, dcgm) == ['gpu-system/gpu-observer:9500']
 
 restricted = 'agent.rbac.ingressAutoWire=false'
 disabled = render(existing, restricted, string: 'agent.insights.gpu.createDiscoveryRole=false')
