@@ -38,7 +38,7 @@ Agent v0.8.5 ignores agent.insights.enabled. Both true and false require Agent #
 {{- end }}
 {{- if include "kedify-agent.insightsDisabled" . }}
 
-Stopping recommendations also requires a compatible Proxy and Dashboard API.
+The Dashboard can still use stored metrics or custom Prometheus data for recommendations.
 {{- if index .Subcharts "dcgm-exporter" }}
 DCGM Exporter is still installed. Set dcgm-exporter.enabled=false to remove it.
 {{- end }}
