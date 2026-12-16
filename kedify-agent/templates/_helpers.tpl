@@ -133,3 +133,88 @@ CRD installation labels
 {{- printf "%s\n" (( $.Files.Get $path | fromYaml).metadata).name -}}
 {{- end -}}
 {{- end -}}
+
+{{/* Use one application scope for the Agent and its metrics RoleBindings. */}}
+{{- define "kedify-agent.metricsNamespaces" -}}
+{{- $names := (.Values.agent.insights | default dict).namespaces -}}
+{{- if kindIs "invalid" $names -}}
+  {{- .Values.agent.metricsWatchNamespace | default "" -}}
+{{- else -}}
+  {{- if .Values.agent.metricsWatchNamespace -}}
+    {{- fail "remove agent.metricsWatchNamespace before setting agent.insights.namespaces" -}}
+  {{- end -}}
+  {{- if or (not (kindIs "slice" $names)) (not $names) -}}
+    {{- fail "agent.insights.namespaces must be a non-empty list of namespace names" -}}
+  {{- end -}}
+  {{- range $name := $names -}}
+    {{- if or (not (kindIs "string" $name)) (gt (len $name) 63) (not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" $name)) -}}
+      {{- fail "agent.insights.namespaces must contain valid Kubernetes namespace names" -}}
+    {{- end -}}
+  {{- end -}}
+  {{- if ne (len (uniq $names)) (len $names) -}}
+    {{- fail "agent.insights.namespaces must contain distinct names" -}}
+  {{- end -}}
+  {{- join "," $names -}}
+{{- end -}}
+{{- end -}}
+
+{{/* An omitted preference preserves existing monitoring, including on upgrade. */}}
+{{- define "kedify-agent.insightsDisabled" -}}
+{{- $enabled := (.Values.agent.insights | default dict).enabled -}}
+{{- if not (kindIs "invalid" $enabled) -}}
+  {{- if not (kindIs "bool" $enabled) }}{{ fail "agent.insights.enabled must be true, false or null" }}{{ end -}}
+  {{- if not $enabled }}true{{ end -}}
+{{- end -}}
+{{- end -}}
+
+{{/* Keep the enrollment preference in the Deployment, but omit its grants during opt-out. */}}
+{{- define "kedify-agent.labeledNamespaces" -}}
+{{- and (not (include "kedify-agent.insightsDisabled" .)) (eq (include "kedify-agent.configuredLabels" .) "true") -}}
+{{- end -}}
+
+{{- define "kedify-agent.configuredLabels" -}}
+{{- $insights := .Values.agent.insights | default dict -}}
+{{- $include := dig "includeLabeledNamespaces" true $insights -}}
+{{- if not (kindIs "bool" $include) -}}
+  {{- fail "agent.insights.includeLabeledNamespaces must be a boolean" -}}
+{{- end -}}
+{{- if $insights.namespaces -}}
+  {{- if and $include (or (not .Values.agent.features.recommendationsForLabeledNamespaces) (not .Values.global.features.recommendationsForLabeledNamespaces)) -}}
+    {{- fail "remove both deprecated recommendationsForLabeledNamespaces overrides and set agent.insights.includeLabeledNamespaces instead" -}}
+  {{- end -}}
+  {{- $include -}}
+{{- else if not $include -}}
+  {{- fail "agent.insights.includeLabeledNamespaces=false requires a non-empty agent.insights.namespaces list" -}}
+{{- else -}}
+  {{- include "kedify-agent.featureEnabled" (list . "recommendationsForLabeledNamespaces") -}}
+{{- end -}}
+{{- end -}}
+
+{{/* The batch collector and its owner check share one opt-in, even with external RBAC. */}}
+{{- define "kedify-agent.batchCronJobRole" -}}
+{{- $insights := .Values.agent.insights | default dict -}}
+{{- if and $insights.enabled (eq (toString .Values.agent.rbac.readMetrics) "true") -}}
+  {{- /* The Agent splits without trimming. An empty CSV member means all namespaces. */ -}}
+  {{- $scope := .Values.agent.metricsWatchNamespace -}}
+  {{- if or $insights.namespaces (kindIs "invalid" $scope) -}}
+    {{- $scope = include "kedify-agent.metricsNamespaces" . -}}
+  {{- else if or (not (kindIs "string" $scope)) (regexMatch `(^,|,,|,$|\s)` $scope) -}}
+    {{- fail "batch Insights requires agent.metricsWatchNamespace to be an empty string or a comma-separated list without spaces or empty entries" -}}
+  {{- end -}}
+  {{- /* The existing RBAC and feature switches treat a quoted false as truthy. */ -}}
+  {{- range $flag := list .Values.agent.rbac.create .Values.agent.features.recommendationsForLabeledNamespaces .Values.global.features.recommendationsForLabeledNamespaces -}}
+    {{- if and $flag (not (kindIs "bool" $flag)) -}}
+      {{- fail "batch Insights requires unquoted booleans for agent.rbac.create and both recommendationsForLabeledNamespaces settings" -}}
+    {{- end -}}
+  {{- end -}}
+  {{- /* Only a fixed list can use the existing namespaced metrics bindings. */ -}}
+  {{- $labeled := eq (include "kedify-agent.labeledNamespaces" .) "true" -}}
+  {{- if or $labeled (not $scope) -}}kedify-manager-role{{- else -}}can-read-metrics{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "kedify-agent.batchCronJobRule" -}}
+- apiGroups: ["batch"]
+  resources: ["cronjobs"]
+  verbs: ["get"]
+{{- end -}}

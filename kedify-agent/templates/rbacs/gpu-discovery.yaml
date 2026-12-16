@@ -1,0 +1,46 @@
+{{- $gpu := get (.Values.agent.insights | default dict) "gpu" | default dict }}
+{{- if and (not (include "kedify-agent.insightsDisabled" .)) (eq (toString $gpu.createDiscoveryRole) "true") }}
+{{- range $key := list "create" "readPods" "readServices" }}
+{{- if ne (toString (get $.Values.agent.rbac $key)) "true" }}
+{{- fail (printf "GPU discovery Role requires agent.rbac.%s=true" $key) }}
+{{- end }}
+{{- end }}
+{{- $nvidia := include "kedify-agent.gpuService" . }}
+{{- $amd := include "kedify-agent.trustedGPUService" $gpu.amdService }}
+{{- if not (or $nvidia $amd) }}{{ fail "GPU discovery RBAC requires a trusted exporter Service" }}{{ end }}
+{{- range $suffix, $service := dict "gpu-discovery" $nvidia "amd-gpu-discovery" $amd }}
+{{- with $service }}
+{{- $address := splitList "/" . }}
+{{- $namespace := first $address }}
+{{- $name := printf "%s-%s" $.Release.Name $suffix }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace | quote }}
+rules:
+  - apiGroups: [""]
+    resources: ["services"]
+    resourceNames: [{{ first (splitList ":" (last $address)) | quote }}]
+    verbs: ["get"]
+  - apiGroups: ["discovery.k8s.io"]
+    resources: ["endpointslices"]
+    verbs: ["list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace | quote }}
+subjects:
+  - kind: ServiceAccount
+    name: kedify-agent
+    namespace: {{ $.Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}
+{{- end }}
+{{- end }}
+{{- end }}

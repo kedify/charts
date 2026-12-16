@@ -22,7 +22,7 @@
 {{- $podResourceProfilesDownscaleGuardEnabled := eq (include "kedify-agent.featureEnabled" (list . "podResourceProfilesDownscaleGuardEnabled")) "true" -}}
 {{- $podResourceAutoscalersEnabled := eq (include "kedify-agent.featureEnabled" (list . "podResourceAutoscalersEnabled")) "true" -}}
 {{- $praRequiresAnnotatedPods := eq (include "kedify-agent.featureEnabled" (list . "praRequiresAnnotatedPods")) "true" -}}
-{{- $recommendationsForLabeledNamespaces := eq (include "kedify-agent.featureEnabled" (list . "recommendationsForLabeledNamespaces")) "true" -}}
+{{- $recommendationsForLabeledNamespaces := eq (include "kedify-agent.configuredLabels" .) "true" -}}
 {{- $kedifyPodAutoscalerEnabled := eq (include "kedify-agent.featureEnabled" (list . "kedifyPodAutoscalerEnabled")) "true" -}}
 {{- $multitenantKEDAEnabled := eq (include "kedify-agent.featureEnabled" (list . "multitenantKEDAEnabled")) "true" -}}
 apiVersion: apps/v1
@@ -84,6 +84,31 @@ spec:
           command:
             - /manager
           env:
+            {{- $insights := .Values.agent.insights | default dict }}
+            {{- $disabled := include "kedify-agent.insightsDisabled" . }}
+            {{- if kindIs "bool" $insights.enabled }}
+            - name: INSIGHTS_ENABLED
+              value: {{ $insights.enabled | quote }}
+            {{- end }}
+            {{- /* Validate the NVIDIA Service even when collection is off. */}}
+            {{- $nvidia := include "kedify-agent.gpuService" . }}
+            {{- if not $disabled }}
+            {{- $prom := get $insights "prometheusService" }}
+            {{- if and (hasKey $insights "prometheusService") (not (kindIs "string" $prom)) }}{{ fail "agent.insights.prometheusService must be a string in namespace/service:port format" }}{{ end }}
+            {{- with (include "kedify-agent.trustedService" (dict "address" $prom "setting" "agent.insights.prometheusService")) }}
+            - name: INSIGHTS_RUNTIME_PROMETHEUS_SERVICE
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with $nvidia }}
+            - name: INSIGHTS_GPU_DCGM_SERVICE
+              value: {{ . | quote }}
+            {{- end }}
+            {{- $gpu := get $insights "gpu" | default dict }}
+            {{- with (include "kedify-agent.trustedGPUService" $gpu.amdService) }}
+            - name: INSIGHTS_GPU_AMD_SERVICE
+              value: {{ . | quote }}
+            {{- end }}
+            {{- end }}
             - name: KEDIFY_SERVER
               value: {{ .Values.agent.kedifyServer }}
             {{- with .Values.agent.agentId }}
@@ -158,8 +183,16 @@ spec:
             - name: METRICS_FOR_LABELED_NAMESPACES_ENABLED
               value: {{ $recommendationsForLabeledNamespaces | quote }}
             {{- end }}
+            {{- if and $insights.enabled (not (include "kedify-agent.batchCronJobRole" .)) }}
+            - name: METRICS_BATCH_INSIGHTS_ENABLED
+              value: "false"
+            {{- end }}
+            {{- if and $insights.namespaces (not $disabled) }}
+            - name: METRICS_USE_WATCH_NAMESPACE_FOR_KEDA
+              value: "true"
+            {{- end }}
             - name: METRICS_WATCH_NAMESPACE
-              value: {{ .Values.agent.metricsWatchNamespace | quote }}
+              value: {{ include "kedify-agent.metricsNamespaces" . | quote }}
             - name: RBAC_READ_NODES
               value: {{ .Values.agent.rbac.readNodes | quote }}
             - name: RBAC_READ_PODS

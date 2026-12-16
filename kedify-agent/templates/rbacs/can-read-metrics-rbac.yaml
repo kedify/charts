@@ -48,10 +48,19 @@ rules:
   - get
   - list
   - watch
+{{- if eq (include "kedify-agent.batchCronJobRole" .) "can-read-metrics" }}
+{{ include "kedify-agent.batchCronJobRule" . }}
+{{- end }}
+
+{{- $metricsWatchNamespace := include "kedify-agent.metricsNamespaces" . }}
+{{- /* Labeled namespaces can be added after installation. Keep legacy CSV bindings unchanged. */}}
+{{- if and (.Values.agent.insights | default dict).namespaces (eq (include "kedify-agent.labeledNamespaces" .) "true") }}
+  {{- $metricsWatchNamespace = "" }}
+{{- end }}
 
 # if metricsWatchNamespace is empty => apply the cluster role using ClusterRoleBinding (all namespaces)
 # otherwise use RoleBinding and apply it to only whitelisted namespaces (+add .Release.Namespace implicitly)
-{{- if not .Values.agent.metricsWatchNamespace }}
+{{- if not $metricsWatchNamespace }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
@@ -66,15 +75,14 @@ subjects:
   name: kedify-agent
   namespace: {{ .Release.Namespace }}
 {{- else }}
-  {{- $namespaces := append (splitList "," .Values.agent.metricsWatchNamespace ) .Release.Namespace -}}
-  {{- range $namespaces }}
+  {{- range uniq (append (splitList "," $metricsWatchNamespace) .Release.Namespace) }}
 ---
 # Role binding for namespace '{{ . }}'
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: kedify-agent-can-read-metrics
-  namespace: {{ . | trim }}
+  namespace: {{ . | trim | quote }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
