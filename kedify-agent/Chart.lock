@@ -13,12 +13,12 @@ dependencies:
   version: 0.1.8
 - name: kedify-predictor
   repository: oci://ghcr.io/kedify/charts
-  version: 0.2.0
+  version: 0.2.1
 - name: autoscaling-checks
   repository: oci://ghcr.io/kedify/charts
   version: 0.2.0
 - name: kedify-observability
   repository: oci://ghcr.io/kedify/charts
   version: 0.0.4
-digest: sha256:02b2b77dd3f824e01f756b3dd556f3cb044395b2828f51eb1d3dcd204d7f202e
-generated: "2026-12-16T15:27:35.234947685Z"
+digest: sha256:60ff7f5b2c56eeb9460cf99bbd029bfcac87aded4e58c38a5c5f1862108bee01
+generated: "2026-12-17T23:55:12.582852916Z"
