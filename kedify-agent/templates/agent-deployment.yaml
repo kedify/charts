@@ -25,6 +25,11 @@
 {{- $recommendationsForLabeledNamespaces := eq (include "kedify-agent.configuredLabels" .) "true" -}}
 {{- $kedifyPodAutoscalerEnabled := eq (include "kedify-agent.featureEnabled" (list . "kedifyPodAutoscalerEnabled")) "true" -}}
 {{- $multitenantKEDAEnabled := eq (include "kedify-agent.featureEnabled" (list . "multitenantKEDAEnabled")) "true" -}}
+{{- $peerFallback := (.Values.agent.leaderElection | default (dict)).peerFallback | default (dict) -}}
+{{- $peerVoters := int (default .Values.agent.replicas $peerFallback.voters) -}}
+{{- if and $peerFallback.enabled (lt $peerVoters 2) -}}
+{{- fail "agent.leaderElection.peerFallback needs at least 2 voters; set agent.replicas (3 or more recommended) or agent.leaderElection.peerFallback.voters" -}}
+{{- end -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -65,6 +70,11 @@ spec:
       containers:
         - args:
           - --leader-elect
+          {{- if $peerFallback.enabled }}
+          - --leader-elect-peer-fallback
+          - --leader-elect-voters={{ $peerVoters }}
+          - --leader-elect-peer-bind-address=:{{ $peerFallback.port | default 9445 }}
+          {{- end }}
           - --zap-log-level={{ default .Values.agent.logLevel .Values.agent.logging.level }}
           - --zap-encoder={{ .Values.agent.logging.format }}
           - --zap-time-encoding={{ .Values.agent.logging.timeEncoding }}
@@ -229,12 +239,27 @@ spec:
               value: {{ .Values.agent.autowire.ingressCooldownPeriod | quote }}
             - name: KEDIFY_PROXY_CONFIGMAP_WATCHER_ENABLED
               value: {{ .Values.agent.kedifyProxy.proxyConfigmapWatcherEnabled | quote }}
+            {{- if $peerFallback.enabled }}
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            {{- end }}
           image: "{{ .Values.agent.image.repository }}:{{ .Values.agent.image.tag | default .Chart.AppVersion }}"
           imagePullPolicy: {{ .Values.agent.image.pullPolicy }}
           ports:
             - name: metrics
               containerPort: 8080
               protocol: TCP
+            {{- if $peerFallback.enabled }}
+            - name: peer
+              containerPort: {{ $peerFallback.port | default 9445 }}
+              protocol: TCP
+            {{- end }}
           livenessProbe:
             httpGet:
               path: /healthz

@@ -340,6 +340,14 @@ agent:
   affinity: {}
   # additional cli arguments passed to the agent in form of "key: value" => "--key=value"
   extraArgs: {}
+  leaderElection:
+    peerFallback:
+      # -- Opt-in fallback for leader election. While the API server is unreachable, the leader keeps leading on votes from a majority of replicas instead of stopping. Needs at least 3 replicas on different nodes and pod-to-pod traffic on the peer port.
+      enabled: false
+      # -- Number of voter slots, normally the replica count. Defaults to `agent.replicas`.
+      voters: null
+      # -- Port of the leader election peer endpoint.
+      port: 9445
 # when set to: 'helm' (default), the installation will rely on helm hooks for CRD and CR installation and cleanup
 #              'jobs' - the helm hooks will be disabled for CRD & CR installation and k8s jobs will be used instead
 #              'argo' - everything will be installed as regular manifests and argocd annotations will be used

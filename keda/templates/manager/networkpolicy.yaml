@@ -35,6 +35,17 @@ spec:
         - protocol: TCP
           port: {{ .Values.prometheus.operator.port }}
     {{- end }}
+    {{- $peerFallback := ((.Values.kedify.leaderElection | default (dict)).peerFallback | default (dict)) }}
+    {{- if $peerFallback.enabled }}
+    # Allow the leader election peer endpoint between operator replicas
+    - from:
+        - podSelector:
+            matchLabels:
+              app: {{ (include "keda.operator.name" .) }}
+      ports:
+        - protocol: TCP
+          port: {{ $peerFallback.port | default 9445 }}
+    {{- end }}
     {{- if .Values.profiling.operator.enabled }}
     # Allow ingress from any pod in the cluster on the profiling port
     - from:

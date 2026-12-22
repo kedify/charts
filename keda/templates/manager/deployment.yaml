@@ -89,6 +89,16 @@ spec:
           - "/keda"
           args:
           - "--leader-elect"
+          {{- $peerFallback := ((.Values.kedify.leaderElection | default (dict)).peerFallback | default (dict)) }}
+          {{- if $peerFallback.enabled }}
+          {{- $peerVoters := int (default .Values.operator.replicaCount $peerFallback.voters) }}
+          {{- if lt $peerVoters 2 }}
+          {{- fail "kedify.leaderElection.peerFallback needs at least 2 voters; set operator.replicaCount (3 or more recommended) or kedify.leaderElection.peerFallback.voters" }}
+          {{- end }}
+          - "--leader-elect-peer-fallback"
+          - "--leader-elect-voters={{ $peerVoters }}"
+          - "--leader-elect-peer-bind-address=:{{ $peerFallback.port | default 9445 }}"
+          {{- end }}
           {{- if .Values.operator.leaderElectionID }}
           - "--leader-election-id={{ .Values.operator.leaderElectionID }}"
           {{- else if eq .Values.kedify.multitenant.mode "tenant" }}
@@ -187,6 +197,11 @@ spec:
           - containerPort: {{ .Values.operator.metricsServiceTargetPort }}
             name: metricsservice
             protocol: TCP
+          {{- if $peerFallback.enabled }}
+          - containerPort: {{ $peerFallback.port | default 9445 }}
+            name: peer
+            protocol: TCP
+          {{- end }}
           env:
             {{- if $tokenAudiences }}
             - name: KEDA_SERVICE_ACCOUNT_TOKEN_AUDIENCES
@@ -210,6 +225,12 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.namespace
+            {{- if $peerFallback.enabled }}
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            {{- end }}
             - name: OPERATOR_NAME
               value: {{ (include "keda.operator.name" .) }}
             - name: KEDA_HTTP_DEFAULT_TIMEOUT

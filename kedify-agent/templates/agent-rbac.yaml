@@ -12,6 +12,7 @@
 {{- $scaleAdaptersEnabled := eq (include "kedify-agent.featureEnabled" (list . "scaleAdaptersEnabled")) "true" -}}
 {{- $sharding := .Values.agent.sharding | default (dict) -}}
 {{- $shardingEnabled := not (empty $sharding.pools) -}}
+{{- $peerFallback := (.Values.agent.leaderElection | default (dict)).peerFallback | default (dict) -}}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -206,7 +207,7 @@ rules:
   resources:
   - secrets
   verbs:
-{{- if or $vClusterDiscoveryEnabled .Values.agent.multicluster.localCluster.enabled }}
+{{- if or $vClusterDiscoveryEnabled .Values.agent.multicluster.localCluster.enabled $peerFallback.enabled }}
   - create
   - patch
 {{- end }}
