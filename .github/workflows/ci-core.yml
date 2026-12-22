@@ -55,6 +55,9 @@ jobs:
     - name: Verify KPA RBAC and arguments
       run: ./keda/test/kpa-rendering.sh
 
+    - name: Verify leader election peer fallback rendering
+      run: ./keda/test/leader-election-peer-fallback-rendering.sh
+
     - name: Verify label shard rendering
       run: ./kedify-agent/test/sharding-rendering.sh
 

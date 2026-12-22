@@ -24,6 +24,30 @@ rules:
   - patch
   - update
   - watch
+{{- $peerFallback := ((.Values.kedify.leaderElection | default (dict)).peerFallback | default (dict)) }}
+{{- if $peerFallback.enabled }}
+{{- $leaseName := "operator.keda.sh" }}
+{{- if .Values.operator.leaderElectionID }}
+{{- $leaseName = .Values.operator.leaderElectionID }}
+{{- else if eq .Values.kedify.multitenant.mode "tenant" }}
+{{- $leaseName = printf "%s.keda.sh" (include "keda.operator.name" .) }}
+{{- end }}
+# Shared key that authenticates the leader election peer endpoint
+- apiGroups:
+  - ""
+  resources:
+  - secrets
+  verbs:
+  - get
+  resourceNames:
+  - {{ printf "%s-peer-key" $leaseName | quote }}
+- apiGroups:
+  - ""
+  resources:
+  - secrets
+  verbs:
+  - create
+{{- end }}
 {{- if .Values.certificates.certManager.enabled }}
 - apiGroups:
   - ""

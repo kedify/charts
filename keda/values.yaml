@@ -103,6 +103,15 @@ kedify:
     # -- Exact KPA controller Deployment name for this tenant. Required for a KPA shard and when dedicated multicluster reconciliation uses multitenant registration; optional for existing unsharded KPA tenants. The Agent records its UID and uses that identity to authorize tenant KPA metrics and logs.
     deploymentName: ""
 
+  leaderElection:
+    peerFallback:
+      # -- Opt-in fallback for leader election. While the API server is unreachable, the leader keeps leading on votes from a majority of operator replicas instead of stopping. Needs at least 3 replicas on different nodes and pod-to-pod traffic on the peer port.
+      enabled: false
+      # -- Number of voter slots, normally the replica count. Defaults to `operator.replicaCount`.
+      voters: null
+      # -- Port of the leader election peer endpoint.
+      port: 9445
+
   # -- For keda installed in multitenant environment
   # Each tenant keda should also configure watchNamespace to ensure desired multitenancy sharding behavior
   multitenant:

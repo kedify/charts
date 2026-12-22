@@ -341,6 +341,9 @@
                 },
                 "multitenant": {
                     "$ref": "#/definitions/KedifyMultitenant"
+                },
+                "leaderElection": {
+                    "$ref": "#/definitions/KedifyLeaderElection"
                 }
             },
             "required": [
@@ -1879,6 +1882,34 @@
         "ExtraObjects": {
             "type": "array",
             "items": {}
+        },
+        "KedifyLeaderElection": {
+            "type": "object",
+            "properties": {
+                "peerFallback": {
+                    "$ref": "#/definitions/KedifyLeaderElectionPeerFallback"
+                }
+            }
+        },
+        "KedifyLeaderElectionPeerFallback": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                },
+                "voters": {
+                    "type": [
+                        "integer",
+                        "null"
+                    ],
+                    "minimum": 2
+                },
+                "port": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 65535
+                }
+            }
         }
     }
 }
