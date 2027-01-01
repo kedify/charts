@@ -322,6 +322,11 @@ spec:
                 properties:
                   controlPlaneMetrics:
                     type: string
+                  insightsCollection:
+                    description: |-
+                      InsightsCollection reports the local Agent switch. Allowed does not guarantee samples.
+                      Disabled stops local collection only. An absent value means unknown.
+                    type: string
                   k8sResourcesMetrics:
                     type: string
                   kedaResourcesMetrics:
